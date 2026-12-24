@@ -46,7 +46,7 @@ export function createWriting(source: HTMLElement) {
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
         const parent = node.parentElement!, s = getComputedStyle(parent), text = node.textContent!;
         const link = !!parent.closest('a'), soft = !!parent.closest('[data-soft]');
-        day.c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+        day.c.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
         const font = day.c.font;
         // Words tied by a non-breaking space stay together, like a two-word name
         for (const part of text.matchAll(/[^\S\u00a0]+|[\S\u00a0]+/g)) {

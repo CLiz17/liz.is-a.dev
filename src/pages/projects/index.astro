@@ -1,50 +1,68 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Cover from '../../components/Cover.astro';
-import { getProjects, more } from '../../data/projects';
+import { getProjects, repo } from '../../data/projects';
 const projects = await getProjects();
 ---
-<Base title="Projects by Chaitanya Liz" description="DevOps, machine learning research and hardware projects by Chaitanya Liz.">
+<Base title="Projects by Chaitanya Liz" description="DevOps, machine learning and hardware projects by Chaitanya Liz.">
   <h1 class="sr-only">Projects</h1>
-  <ul id="row" class="flex flex-col gap-14 px-5 pt-24 md:min-h-[88svh] md:flex-row md:items-center md:gap-3 md:overflow-x-auto md:px-[max(5vw,calc(50vw-28rem))] md:pt-20 md:[scrollbar-width:none]">
-    {projects.map(({ id, data }, i) => (
-      <li class="shrink-0 md:w-[min(60vw,93svh)]">
-        <a href={`/projects/${id}/`} class="group block">
-          <span class="relative block">
-            <Cover project={data} eager={i < 2} class="aspect-[3/2] rounded-xl md:rounded-none" />
-            <span aria-hidden="true" class="absolute bottom-4 left-4 hidden rounded-full bg-black/70 px-3.5 py-2 font-mono text-[12px] text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 md:block">view project</span>
-          </span>
-          <span class="mt-4 flex items-baseline gap-3">
-            <h2 class="font-serif text-[1.75rem] leading-none md:text-[1.6rem]">{data.title}</h2>
-            <span class="font-mono text-[12px] text-soft">{[data.area, data.year].filter(Boolean).join(', ')}</span>
-          </span>
-          <span class="mt-1 hidden text-[14px] text-soft md:block">{data.line}</span>
-          <span class="mt-2 block leading-relaxed text-soft md:hidden">{data.summary}</span>
-          <span class="mt-4 inline-block rounded-full bg-faint px-4 py-2 text-[14px] md:hidden">View project</span>
-        </a>
-      </li>
-    ))}
-  </ul>
-  <section class="mx-auto w-full max-w-[60rem] px-5 pt-20 pb-24 md:pt-8">
-    <h2 class="section-title">smaller builds</h2>
-    <ul class="mt-5 grid gap-x-12 sm:grid-cols-2">
-      {more.map((item) => (
-        <li class="border-t border-faint"><a href={item.href} class="group block py-4">
-          <span class="font-medium group-hover:text-accent">{item.title}</span>
-          <span class="mt-0.5 block text-[14px] text-soft">{item.line}</span>
-        </a></li>
-      ))}
+  <section class="flex flex-1 flex-col justify-center pt-24 pb-8 [--card:86vw] md:[--card:min(72vw,86svh)]">
+    <ul id="row" class="flex snap-x snap-mandatory gap-4 overflow-x-auto px-[calc((100vw-var(--card))/2)] [scrollbar-width:none] md:gap-10">
+      {projects.map(({ id, data }, i) => {
+        const code = repo(data.links), more = data.links.filter((l) => !l.href.startsWith('https://github.com/'));
+        return (
+          <li class="w-(--card) shrink-0 snap-center transition-opacity duration-300 data-[away]:opacity-35">
+            <a href={code ?? `/projects/${id}/`} target={code && '_blank'} rel={code && 'noopener'} class="group block">
+              <Cover project={data} eager={i < 2} class="aspect-[3/2] rounded-xl" />
+              <span class="mt-4 flex items-baseline justify-between gap-4">
+                <h2 class="font-semibold">{data.title}</h2>
+                <span class="shrink-0 text-[14px] text-soft group-hover:text-ink">{code ? 'open on github ↗' : 'read more'}</span>
+              </span>
+              <span class="mt-1 block text-[15px] text-soft">{data.line}</span>
+            </a>
+            {more.map((l) => <a href={l.href} target="_blank" rel="noopener" class="line-link mt-1 inline-block py-1.5 text-[14px] text-soft hover:text-ink">{l.label.toLowerCase()} ↗</a>)}
+          </li>
+        );
+      })}
     </ul>
+    <div id="steps" hidden class="mt-6 flex items-center justify-center gap-2 text-[14px] text-soft">
+      <button type="button" data-by="-1" aria-label="Previous project" class="size-11 cursor-pointer hover:text-ink disabled:opacity-30">←</button>
+      <span class="min-w-12 text-center tabular-nums"></span>
+      <button type="button" data-by="1" aria-label="Next project" class="size-11 cursor-pointer hover:text-ink disabled:opacity-30">→</button>
+    </div>
   </section>
   <script>
-    // On wide screens an ordinary mouse wheel moves the row sideways, until it reaches the end
-    const row = document.querySelector<HTMLElement>('#row')!;
+    // One project at a time: a swipe, a turn of the wheel or an arrow moves to the next
+    const row = document.querySelector<HTMLElement>('#row')!, cards = [...row.children] as HTMLElement[];
+    const steps = document.querySelector<HTMLElement>('#steps')!, count = steps.querySelector('span')!;
+    const buttons = steps.querySelectorAll('button'), still = matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0, quiet = 0;
+    const middle = (el: HTMLElement) => el.offsetLeft + el.offsetWidth / 2;
+    function mark() {
+      const at = row.scrollLeft + row.clientWidth / 2;
+      current = cards.reduce((best, el, i) => (Math.abs(middle(el) - at) < Math.abs(middle(cards[best]!) - at) ? i : best), 0);
+      cards.forEach((el, i) => el.toggleAttribute('data-away', i !== current));
+      count.textContent = `${current + 1} / ${cards.length}`;
+      buttons[0]!.disabled = current === 0; buttons[1]!.disabled = current === cards.length - 1;
+    }
+    function go(by: number) {
+      const to = cards[current + by];
+      if (to) row.scrollTo({ left: middle(to) - row.clientWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    for (const b of buttons) b.addEventListener('click', () => go(Number(b.dataset.by)));
+    addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); });
     row.addEventListener('wheel', (e) => {
-      const room = row.scrollWidth - row.clientWidth;
-      if (room < 2 || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      if ((e.deltaY > 0 && row.scrollLeft >= room - 1) || (e.deltaY < 0 && (row.scrollLeft <= 0 || scrollY > 0))) return;
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const by = Math.sign(e.deltaY);
+      if (!cards[current + by]) return;
       e.preventDefault();
-      row.scrollLeft += e.deltaMode ? e.deltaY * 30 : e.deltaY;
+      // One long turn of the wheel sends many events, and they count as one
+      const now = performance.now();
+      if (now > quiet && Math.abs(e.deltaY) > 3) { go(by); quiet = now + 650; }
     }, { passive: false });
+    row.addEventListener('scroll', mark, { passive: true });
+    new ResizeObserver(mark).observe(row);
+    steps.hidden = cards.length < 2;
+    mark();
   </script>
 </Base>
