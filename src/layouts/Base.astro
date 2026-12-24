@@ -5,7 +5,7 @@ import '../styles/global.css';
 interface Props { title: string; description: string; scene?: string }
 const { title, description, scene } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site);
-const nav = [['/', 'home'], ['/projects/', 'projects'], ['/talks/', 'talks'], ['/about/', 'about']];
+const nav = [['/', 'home'], ['/projects/', 'projects'], ['/talks/', 'talks']];
 const here = Astro.url.pathname.replace(/\/?$/, '/');
 const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(href));
 ---
