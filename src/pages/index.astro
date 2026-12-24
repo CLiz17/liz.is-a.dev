@@ -4,14 +4,16 @@ import Beach from '../components/Beach.astro';
 import LinkCard from '../components/LinkCard.astro';
 ---
 <Base scene="beach" title="Chaitanya Liz" description="Chaitanya Liz is a DevOps engineer in Bengaluru, India, working on Azure, Terraform and CI/CD, with a background in electronics and machine learning.">
-  <div class="relative min-h-[max(100svh,46rem)] sm:min-h-[max(100svh,42rem)]">
+  <div class="relative min-h-[max(100svh,51rem)] sm:min-h-[max(100svh,42rem)]">
     <Beach />
-    <!-- Real text and links. The beach draws them into the sand, and moves them around whatever is built there. -->
-    <div data-writing class="pointer-events-none absolute top-[54.5%] left-5 w-[min(33rem,calc(100%-2.5rem))] text-[16px] leading-[26px] font-medium sm:top-[61%] sm:left-[max(2.5rem,calc(50%-31.5rem))] sm:w-[min(33rem,55%)] sm:text-[18px] sm:leading-[29px] [&_a]:pointer-events-auto [&_a]:inline-block">
+    <!-- Real text and links. The beach draws them into the sand, and nothing there moves them. -->
+    <div data-writing class="pointer-events-none absolute top-[52.5%] left-5 w-[calc(100%-2.5rem)] text-[16px] leading-[26px] font-medium sm:top-[61%] sm:left-[max(2.5rem,calc(50%-31.5rem))] sm:w-[min(42rem,58%)] sm:text-[18px] sm:leading-[29px] [&_a]:pointer-events-auto [&_a]:inline-block">
       <h1>Hola, Liz here.</h1>
-      <p class="mt-3">I build calm cloud infrastructure and quiet AI automations, and help businesses grow with the tide.</p>
-      <p class="mt-3">DevOps engineer @ <a href="https://www.accenture.com/" data-site="accenture.com" data-name="Accenture" data-side="Aug 2024 to now" data-about="Cloud infrastructure and DevOps">Accenture</a>, freelance growth consultant.</p>
-      <p class="mt-3"><a href="https://github.com/CLiz17" data-site="github.com" data-name="GitHub" data-side="CLiz17" data-about="My code, and the source of this beach">github</a> / <a href="https://www.linkedin.com/in/lizchaitanya" data-site="linkedin.com" data-name="LinkedIn" data-side="lizchaitanya" data-about="My work history, and a good place to say hello">linkedin</a> / <a href="https://x.com/lizchaitanya" data-site="x.com" data-name="X" data-side="lizchaitanya" data-about="Short posts, now and then">x</a></p>
+      <p data-soft>The sea never rushes, yet it shapes the shore.</p>
+      <p class="mt-3">I build cloud infrastructure, AI automations and growth plans.</p>
+      <p>Now, DevOps engineer @ <a href="https://www.accenture.com/" target="_blank" rel="noopener" data-site="accenture.com" data-name="Accenture" data-side="Aug 2024 to now" data-about="Cloud infrastructure and DevOps">Accenture</a> and freelance growth consultant.</p>
+      <p>Before that, intern @ <a href="https://iitpkd.ac.in/" target="_blank" rel="noopener" data-site="iitpkd.ac.in" data-name="IIT Palakkad" data-side="Jun 2023 to May 2024" data-about="Deepfake detection and image processing hardware">IIT&nbsp;Palakkad</a> and <a href="https://www.iitg.ac.in/" target="_blank" rel="noopener" data-site="iitg.ac.in" data-name="IIT Guwahati" data-side="Dec 2022 to Mar 2023" data-about="Encryption hardware in Verilog">IIT&nbsp;Guwahati</a>, engineer @ <a href="https://cyberdome.kerala.gov.in/" target="_blank" rel="noopener" data-site="cyberdome.kerala.gov.in" data-name="Cyberdome" data-side="Jun 2020 to May 2024" data-about="Backend services for Kerala Police">Cyberdome</a>.</p>
+      <p data-soft class="mt-3"><a href="https://github.com/CLiz17" target="_blank" rel="noopener" data-site="github.com" data-name="GitHub" data-side="CLiz17" data-about="My code, and the source of this beach">github</a> / <a href="https://www.linkedin.com/in/lizchaitanya" target="_blank" rel="noopener" data-site="linkedin.com" data-name="LinkedIn" data-side="lizchaitanya" data-about="My work history, and a good place to say hello">linkedin</a> / <a href="https://x.com/lizchaitanya" target="_blank" rel="noopener" data-site="x.com" data-name="X" data-side="lizchaitanya" data-about="Short posts, now and then">x</a></p>
     </div>
     <LinkCard />
   </div>

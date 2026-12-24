@@ -1,11 +1,11 @@
 import { createScene, type Drop } from './scene';
 import { createSand, type Sand } from './sand';
-import { createWriting, type Block } from './writing';
+import { createWriting } from './writing';
 import { castleHeight, castleWidth, createPainter, place, TALLEST, type Castle, type Ground } from './castle';
 
 // Where the sea and the sand begin, as fractions of the height. The writing's place in index.astro follows these.
 let HORIZON = 0.38, SHORE = 0.52, DRY = SHORE + 0.05;
-const STORE = 'beach-2', MOST = 24, isPhone = () => innerWidth < 640;
+const MOST = 24, isPhone = () => innerWidth < 640;
 /** Sand needed for a castle to rise, before allowing for the size of the screen. */
 const ENOUGH = 5200;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -13,14 +13,11 @@ const ease = (k: number) => k * k * (3 - 2 * k);
 const settle = (k: number) => (k >= 1 ? 1 : 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2); // overshoots a little
 
 type Spot = { u: number; v: number };
-interface Kept { castles: Castle[]; bucket: Spot; spade: Spot }
+interface Things { castles: Castle[]; bucket: Spot; spade: Spot }
 interface Grain { x: number; y: number; up: number; vx: number; vy: number; rise: number; size: number; tone: number }
 
-function load(): Kept {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null');
-    if (Array.isArray(saved?.castles) && saved.bucket && saved.spade) return saved;
-  } catch { /* nothing saved, or a private window */ }
+/** How the beach looks at the start of every visit. */
+function tidy(): Things {
   return isPhone()
     ? { castles: [{ u: 0.8, v: 0.98, stage: 1 }], bucket: { u: 0.14, v: 0.98 }, spade: { u: 0.36, v: 0.97 } }
     : { castles: [{ u: 0.8, v: 0.36, stage: 2 }], bucket: { u: 0.67, v: 0.62 }, spade: { u: 0.92, v: 0.6 } };
@@ -33,13 +30,12 @@ export function startBeach(root: HTMLElement) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const isNight = () => document.documentElement.dataset.theme !== 'light';
 
-  // Sand heaped up on or near the words, before it becomes a castle
-  let piles: { x: number; y: number }[] = [];
-  const kept = load(), writing = createWriting(root.parentElement!.querySelector<HTMLElement>('[data-writing]')!);
+  const kept = tidy(), writing = createWriting(root.parentElement!.querySelector<HTMLElement>('[data-writing]')!);
   let width = 0, height = 0, scale = 1, ground: Ground, sand: Sand;
   let near: { x: number; y: number } | null = null; // the visitor's pointer
   let clock = 8, last = 0, night = isNight() ? 1 : 0, tideAt = -1, wet = 0, slow = 0, queued = false;
   let drops: Drop[] = [], grains: Grain[] = [];
+  const slide: { bucket: Spot | null; spade: Spot | null } = { bucket: null, spade: null };
   let thrown: { x: number; y: number; up: number; vx: number; vy: number; rise: number; load: number; turn: number } | null = null;
   const born = new WeakMap<Castle, number[]>(), sinking = new WeakMap<Castle, number>(), store = new WeakMap<Castle, number>();
 
@@ -66,6 +62,8 @@ export function startBeach(root: HTMLElement) {
     scale = Math.min(ratio, 2, Math.sqrt(1_900_000 / (width * height)));
     writing.measure(root.getBoundingClientRect(), ratio);
     ground = { width, top: DRY * height + 26, bottom: height - 26, unit: clamp(Math.min(width / 1050, height / 780), 0.7, 1.3) };
+    slide.bucket = slide.spade = null;
+    for (const toy of ['bucket', 'spade'] as const) kept[toy] = clearOf(toy) ?? kept[toy];
     if (before === `${width} ${height}`) return;
     sand = createSand(width, SHORE * height, height);
     // A few low heaps, so the beach already looks played with
@@ -77,23 +75,14 @@ export function startBeach(root: HTMLElement) {
     for (let i = 0; i < 60; i++) sand.settle(0);
   }
 
-  /** Everything the words have to go around. */
-  function standing() {
-    const blocks: Block[] = [];
-    for (const k of kept.castles) {
-      if (sinking.has(k)) continue;
-      const { x, y, s } = place(ground, k.u, k.v), half = castleWidth(k, s) * 0.5;
-      blocks.push({ left: x - half - 16 * s, right: x + half + 12 * s, top: y - castleHeight(k, s) - 4, bottom: y + 14 * s });
-    }
-    for (const toy of ['bucket', 'spade'] as const) {
-      if (hand?.what === toy) continue;
-      const { x, y, s } = place(ground, kept[toy].u, kept[toy].v);
-      blocks.push({ left: x - 34 * s, right: x + 34 * s, top: y - 74 * s, bottom: y + 8 * s });
-    }
-    const s = ground.unit;
-    piles = piles.filter((p) => sand.heap(p.x, p.y, 40 * s) > enough() * 0.12);
-    for (const p of piles) blocks.push({ left: p.x - 46 * s, right: p.x + 46 * s, top: p.y - 40 * s, bottom: p.y + 24 * s });
-    return blocks;
+  /** Where a toy has to go so it does not lie on the words, or null if it is clear of them. */
+  function clearOf(toy: 'bucket' | 'spade'): Spot | null {
+    const at = kept[toy];
+    const { x, y, s } = place(ground, at.u, at.v), a = writing.area, side = 40 * s;
+    if (x + side < a.left || x - side > a.right || y - 80 * s > a.bottom || y + 10 * s < a.top) return null;
+    // Beside the words where there is room, and under them on a phone
+    const beside = a.right + side + 16 + (toy === 'spade' ? 70 * s : 0);
+    return beside < width - side ? spot(beside, y) : { u: at.u, v: spot(x, a.bottom + 84 * s).v };
   }
 
   function draw() {
@@ -106,25 +95,25 @@ export function startBeach(root: HTMLElement) {
       sun: [phone ? 0.84 : 0.78, sunY], drops, sand,
     });
     c.clearRect(0, 0, width, height);
-    const words = () => writing.draw(c, night, clamp((tide - 0.1) / 0.4), clock, hand ?? near);
-    if (!writing.covered) words();
     painter.setLight(night, clock);
+    // What stands on the sand is behind the words, and what is in the hand or the air is in front
     const things = kept.castles.map((k) => {
       const { x, y, s } = place(ground, k.u, k.v);
       return { y, draw: () => painter.castle(k, x, y, s, {
         grow: (stage) => (still.matches ? 1 : settle(clamp((clock - (born.get(k)?.[stage] ?? -9)) / 0.55))),
         sink: ease(clamp((clock - (sinking.get(k) ?? Infinity)) / 1.1)),
       }) };
-    });
+    }), held: typeof things = [];
     for (const toy of ['bucket', 'spade'] as const) {
-      const { x, y, s } = place(ground, kept[toy].u, kept[toy].v), held = hand?.what === toy;
+      const { x, y, s } = place(ground, kept[toy].u, kept[toy].v), up = hand?.what === toy;
       const size = s * 1.15;
-      things.push({ y: y + (held ? 4 : 0), draw: () => (toy === 'bucket' ? painter.bucket(x, y, size, held ? 26 * s : 0, held ? 0.35 : 0) : painter.spade(x, y, size, held)) });
+      (up ? held : things).push({ y, draw: () => (toy === 'bucket' ? painter.bucket(x, y, size, up ? 26 * s : 0, up ? 0.35 : 0) : painter.spade(x, y, size, up)) });
     }
-    if (hand?.what === 'sand' && hand.load > 0) { const h = hand; things.push({ y: h.y + 6, draw: () => painter.ball(h.x, h.y, radius(h.load), h.turn) }); }
-    if (thrown) { const t = thrown; things.push({ y: t.y, draw: () => painter.ball(t.x, t.y, radius(t.load), t.turn, t.up) }); }
+    if (hand?.what === 'sand' && hand.load > 0) { const h = hand; held.push({ y: h.y, draw: () => painter.ball(h.x, h.y, radius(h.load), h.turn) }); }
+    if (thrown) { const t = thrown; held.push({ y: t.y, draw: () => painter.ball(t.x, t.y, radius(t.load), t.turn, t.up) }); }
     for (const t of things.sort((a, b) => a.y - b.y)) t.draw();
-    if (writing.covered) words();
+    writing.draw(c, night, clamp((tide - 0.1) / 0.4), clock, hand ?? near);
+    for (const t of held) t.draw();
     painter.grains(grains);
   }
 
@@ -136,10 +125,6 @@ export function startBeach(root: HTMLElement) {
     }
   }
 
-  function save() {
-    try { localStorage.setItem(STORE, JSON.stringify(kept)); } catch { /* private window */ }
-    refresh();
-  }
   const spot = (x: number, y: number) => ({ u: clamp(x / width, 0.03, 0.97), v: clamp((y - ground.top) / (ground.bottom - ground.top)) });
   const castleAt = (x: number, y: number, room = 0) => [...kept.castles].sort((a, b) => b.v - a.v).find((k) => {
     const p = place(ground, k.u, k.v);
@@ -153,7 +138,7 @@ export function startBeach(root: HTMLElement) {
     const p = place(ground, k.u, k.v);
     puff(p.x, p.y, 50, 90 * p.s, k.stage === 2 ? 54 * p.s : 0);
     said.textContent = ['', 'A castle.', 'The castle is taller.', 'The castle has walls.', 'A flag for the castle.'][k.stage]!;
-    save();
+    refresh();
     return true;
   }
   function found(x: number, y: number) {
@@ -175,7 +160,6 @@ export function startBeach(root: HTMLElement) {
       return;
     }
     sand.pour(x, y, radius(amount) * 0.95, amount);
-    if (!piles.some((p) => Math.hypot(p.x - x, p.y - y) < 26 * s)) piles = [...piles, { x, y }].slice(-12);
     if (!near && sand.heap(x, y, 62 * s) > enough() * 0.96) {
       sand.level(x, y, 74 * s, 0.22);
       found(x, y + 4 * s);
@@ -207,7 +191,14 @@ export function startBeach(root: HTMLElement) {
       }
     }
 
-    writing.flow(standing(), { right: width - 20, bottom: height - 10 }, still.matches ? Infinity : dt);
+    // A toy left on the words slides off them
+    for (const toy of ['bucket', 'spade'] as const) {
+      const at = kept[toy], to = slide[toy] ?? (hand?.what === toy ? null : clearOf(toy));
+      if (hand?.what === toy || !to) { slide[toy] = null; continue; }
+      const k = still.matches ? 1 : 1 - Math.exp(-dt * 7);
+      kept[toy] = { u: at.u + (to.u - at.u) * k, v: at.v + (to.v - at.v) * k };
+      slide[toy] = Math.hypot(to.u - at.u, to.v - at.v) < 0.002 ? null : to;
+    }
     const tide = tideNow();
     wet = Math.max(tide, wet - dt / 14);
     // The sea keeps its own edge smooth
@@ -216,7 +207,7 @@ export function startBeach(root: HTMLElement) {
     const line = (SHORE + 0.02 + tide * (1.12 - SHORE)) * height;
     for (const k of kept.castles) if (!sinking.has(k) && place(ground, k.u, k.v).y < line) sinking.set(k, clock);
     kept.castles = kept.castles.filter((k) => clock - (sinking.get(k) ?? Infinity) < 1.1);
-    if (clock - tideAt > 7.6) { tideAt = -1; save(); }
+    if (clock - tideAt > 7.6) { tideAt = -1; }
   }
 
   function frame(now: number) {
@@ -246,7 +237,7 @@ export function startBeach(root: HTMLElement) {
   function callTide() {
     if (tideAt >= 0) return;
     said.textContent = 'The tide comes in and clears the beach.';
-    if (still.matches) { kept.castles = []; sand.wash(height, 1); save(); } else tideAt = clock;
+    if (still.matches) { kept.castles = []; sand.wash(height, 1); refresh(); } else tideAt = clock;
   }
   const toyAt = (x: number, y: number) => (['spade', 'bucket'] as const).find((toy) => {
     const p = place(ground, kept[toy].u, kept[toy].v), s = p.s * 1.15;
@@ -328,7 +319,7 @@ export function startBeach(root: HTMLElement) {
       kept.bucket = spot(at.x + (at.x + gap > width - 24 ? -gap : gap), at.y + 12 * at.s);
     }
     if (h.what === 'sea') front.style.cursor = 'default';
-    save();
+    refresh();
   }
   front.addEventListener('pointerleave', () => { near = null; });
   front.addEventListener('pointerup', letGo);
