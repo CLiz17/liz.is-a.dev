@@ -1,21 +1,19 @@
 ---
 import Base from '../layouts/Base.astro';
 import Beach from '../components/Beach.astro';
+import LinkCard from '../components/LinkCard.astro';
 ---
 <Base scene="beach" title="Chaitanya Liz" description="Chaitanya Liz is a DevOps engineer in Bengaluru, India, working on Azure, Terraform and CI/CD, with a background in electronics and machine learning.">
-  <div class="relative min-h-[max(100svh,40rem)]">
+  <div class="relative min-h-[max(100svh,46rem)] sm:min-h-[max(100svh,42rem)]">
     <Beach />
-    <div class="pointer-events-none relative mx-auto max-w-[68rem] px-5 pt-24 text-[15px] leading-[1.65] sm:px-10 sm:pt-[15svh] sm:text-base [&_a]:pointer-events-auto">
-      <div data-quiet class="w-fit transition-colors duration-1000">
-      <h1 class="font-serif text-[clamp(3.25rem,7.5vw,6rem)] leading-[.95] tracking-[-.02em]">Chaitanya Liz</h1>
-      <p class="mt-4 max-w-[46ch]">DevOps engineer at <a class="line-link" href="https://www.accenture.com/">Accenture</a>, working on Azure, Terraform and CI/CD. Before that, Kerala Police Cyberdome, and research at IIT Palakkad and IIT Guwahati. I also <a class="line-link" href="/talks/">give talks</a>, mostly about Git.</p>
-      <p class="mt-3 flex flex-wrap gap-x-5">
-        <a class="line-link py-1.5" href="https://github.com/CLiz17">github</a>
-        <a class="line-link py-1.5" href="https://www.linkedin.com/in/lizchaitanya">linkedin</a>
-        <a class="line-link py-1.5" href="https://x.com/lizchaitanya">x</a>
-        <a class="line-link py-1.5" href="https://www.t.me/lizchaitanya">telegram</a>
-      </p>
-      </div>
+    <!-- Real text and links. The beach draws them into the sand, and moves them around whatever is built there. -->
+    <div data-writing class="pointer-events-none absolute top-[54.5%] left-5 w-[min(35rem,calc(100%-2.5rem))] text-[17px] leading-[27px] font-medium sm:top-[61%] sm:left-[max(2.5rem,calc(50%-31.5rem))] sm:w-[min(35rem,55%)] sm:text-[20px] sm:leading-[32px] [&_a]:pointer-events-auto [&_a]:inline-block">
+      <h1 class="inline">Hey there, Liz here.</h1>
+      <p class="inline">I build cloud infrastructure and AI automations that run as quietly as the tide, so businesses have calm water to grow in. By day I’m a DevOps engineer at <a href="https://www.accenture.com/" data-site="accenture.com" data-name="Accenture" data-about="A global consulting and technology company. I work in cloud infrastructure and DevOps.">Accenture</a>, and in my own time I freelance as a growth consultant. Drift over to <a href="https://github.com/CLiz17" data-site="github.com/CLiz17" data-name="GitHub" data-about="My code, from machine learning to hardware, and the source of this beach.">GitHub</a>, <a href="https://www.linkedin.com/in/lizchaitanya" data-site="linkedin.com/in/lizchaitanya" data-name="LinkedIn" data-about="My work history, and a good place to message me.">LinkedIn</a> or <a href="https://x.com/lizchaitanya" data-site="x.com/lizchaitanya" data-name="X" data-about="My posts, formerly on Twitter.">X</a>.</p>
     </div>
+    <LinkCard />
   </div>
 </Base>
+<style>
+  @media (scripting: enabled) { [data-writing] { color: transparent; } }
+</style>

@@ -10,7 +10,6 @@ uniform vec2 size;      // in CSS pixels
 uniform float scale;    // canvas pixels per CSS pixel
 uniform float time, night, horizon, shore, tide, wet;
 uniform vec2 sun;       // fraction of the width and height
-uniform vec4 quiet;     // left, top, right, bottom of the text, kept clear of stars
 uniform vec4 drops[10]; // x, y, age, strength
 uniform sampler2D field; // the sand: height, slope across, slope down, freshly moved
 uniform float fieldTop, peak;
@@ -64,8 +63,7 @@ vec3 skyAt(vec2 q, float u) {
   col += vec3(.45, .6, .85) * exp(-d * 9.) * .28 * rise;
 
   // Stars: many small ones, and a few large ones that sparkle
-  vec2 away = max(quiet.xy - q, q - quiet.zw);
-  float clear = smoothstep(0., 26., max(away.x, away.y)) * (1. - pow(y, 3.) * .8) * smoothstep(.955, .90, y);
+  float clear = (1. - pow(y, 3.) * .8) * smoothstep(.955, .90, y);
   clear *= max(smoothstep(170., 200., abs(q.x - size.x * .5)), smoothstep(20., 34., abs(q.y - 43.))); // the menu
   vec3 stars = vec3(0.);
   for (int layer = 0; layer < 2; layer++) {
@@ -134,7 +132,7 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   float size1 = mix(.75, 1.15, near);
   col = mix(col, deeper, dots(q + 3. * vec2(noise(q / 19.), noise(q / 23. + 8.)), 8., size1, .50) * .50);
   col = mix(col, deep, dots(q + 41., 5., size1 * .8, .55) * .55);
-  col = mix(col, mix(vec3(1., .98, .90), vec3(.42, .50, .70), night), dots(q + 97., 11., size1, .55 - .2 * night) * (.75 - .35 * night));
+  col = mix(col, mix(vec3(1., .98, .90), vec3(.225, .255, .390), night), dots(q + 97., 11., size1, .55 - .2 * night) * (.75 - .35 * night));
 
   // Wet sand, with a clean wavy edge and a paler line of water still on it
   float reach = max(shore + shape(u) + .052, mix(shore, 1.15, wet)) + (noise(vec2(u * 9., 2.)) - .5) * .012;
@@ -143,7 +141,7 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   col = mix(col, mix(deep, soaked, .4), half1 * .5);
   vec3 wetCol = mix(soaked, deep, smoothstep(.555, .575, dune) * .4);
   wetCol = mix(wetCol, deeper * .86, dots(q, 8., size1, .5) * .5);
-  wetCol = mix(wetCol, mid, dots(q + 97., 11., size1, .45) * .6);
+  wetCol = mix(wetCol, mid, dots(q + 97., 11., size1, .45) * .6 * (1. - night * .9)); // pale dots on dark, wet sand look like stars
   wetCol = mix(wetCol, deeper, (1. - smoothstep(.035, .075, stroke)) * broken * .35);
   wetCol = mix(wetCol, deeper, smoothstep(.12, .16, -facing) * .7);
   wetCol = mix(wetCol, mid, smoothstep(.12, .16, facing) * .6);
@@ -151,9 +149,10 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   wetCol = mix(wetCol, mix(vec3(.74, .80, .74), vec3(.03, .17, .27), night), film * mix(.55, .8, night));
   col = mix(col, wetCol, damp);
 
-  // Plankton left on the wet sand, and stirred up wherever the sand is moved
-  float speck = dots(q + 13., 9., 1.1, .16) * (.5 + .5 * sin(time * 1.4 + hash(floor((q + 13.) / 9.)) * 40.));
-  col += vec3(.10, .80, 1.) * speck * night * (damp * .9 + dug.w * .7 * (1. - damp));
+  // Plankton left on the wet sand, and stirred up wherever the sand is moved: a soft bloom, never dots
+  float bloom = smoothstep(.42, .78, fbm(vec2(u * 5. + time * .03, v * 17. - time * .05)));
+  col += vec3(.01, .11, .17) * bloom * night * damp * exp(-max(v - line, 0.) * 9.);
+  col += vec3(.01, .15, .22) * dug.w * dug.w * night * smoothstep(.15, .85, noise(q / 11. + time * .15)) * .6;
   col += vec3(.02, .20, .32) * exp(-max(v - line, 0.) * 15.) * night * .40;
   return col;
 }
@@ -297,7 +296,7 @@ void main() {
 export interface Drop { x: number; y: number; born: number; strength: number }
 export interface View {
   width: number; height: number; scale: number; time: number; night: number;
-  horizon: number; shore: number; tide: number; wet: number; sun: [number, number]; quiet: [number, number, number, number]; drops: Drop[]; sand: Sand;
+  horizon: number; shore: number; tide: number; wet: number; sun: [number, number]; drops: Drop[]; sand: Sand;
 }
 
 /** Returns a function that paints one frame, or null where WebGL is not available. */
@@ -323,7 +322,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   const at = gl.getAttribLocation(program, 'at');
   gl.enableVertexAttribArray(at);
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-  const names = ['size', 'scale', 'time', 'night', 'horizon', 'shore', 'tide', 'wet', 'sun', 'quiet', 'drops', 'fieldTop', 'peak'] as const;
+  const names = ['size', 'scale', 'time', 'night', 'horizon', 'shore', 'tide', 'wet', 'sun', 'drops', 'fieldTop', 'peak'] as const;
   const to = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) as Record<(typeof names)[number], WebGLUniformLocation>;
   const drops = new Float32Array(40);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -337,7 +336,6 @@ export function createScene(canvas: HTMLCanvasElement) {
     gl.uniform2f(to.size, view.width, view.height);
     for (const n of ['scale', 'time', 'night', 'horizon', 'shore', 'tide', 'wet'] as const) gl.uniform1f(to[n], view[n]);
     gl.uniform2f(to.sun, ...view.sun);
-    gl.uniform4f(to.quiet, ...view.quiet);
     gl.uniform1f(to.fieldTop, view.sand.top);
     gl.uniform1f(to.peak, view.sand.peak);
     const pixels = view.sand.pixels();
