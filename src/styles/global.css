@@ -9,26 +9,44 @@
   --color-accent: var(--accent);
 }
 
+/* Registered as colours so they can fade along with the sky */
+@property --ground { syntax: "<color>"; inherits: true; initial-value: #0a1122; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #f3f5fb; }
+@property --soft { syntax: "<color>"; inherits: true; initial-value: #a9b4cb; }
+
+/* The colours come from the beach: its night sky here, its day sky and sand below */
 :root {
   color-scheme: dark;
-  --ground: #1a1817;
-  --ink: #fbf3ef;
-  --soft: #a59b97;
-  --faint: #3a3533;
+  --ground: #0a1122;
+  --ink: #f3f5fb;
+  --soft: #a9b4cb;
+  --faint: #263049;
   --accent: #ff4d9d;
+  /* Words change quickly at mid-sunset, so they never sink into the background */
+  transition: --ground 2.4s linear, --ink .4s linear 1s, --soft .4s linear 1s;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --ground: #fcfafa;
-  --ink: #221b1e;
-  --soft: #6f6468;
-  --faint: #ded5d8;
-  --accent: #d0006f;
+  --ground: #fdf6e6;
+  --ink: #14212b;
+  --soft: #41545f;
+  --faint: #e3d6b8;
+  --accent: #a80058;
 }
 
-/* The home page sits on the beach, so its small text needs to hold up against sky and sand */
+/* The home page sits on the beach itself, so its small text needs to hold up against sky and sand */
 :root[data-scene="beach"] { --soft: #c3cbdc; }
-:root[data-scene="beach"][data-theme="light"] { --ink: #14212b; --soft: #2c4250; --accent: #a80058; }
+:root[data-scene="beach"][data-theme="light"] { --soft: #2c4250; }
+
+/* Behind the other pages: a quiet sky running into sand. Day lies at the back, night fades in over it, sunset passes between. */
+.backdrop {
+  position: fixed; inset: 0; z-index: -1;
+  background: linear-gradient(#c3e4f1, #e4f3f3 42%, #fdf3dc 72%, #f9e6c1);
+  & i { position: absolute; inset: 0; }
+  & i:first-child { background: linear-gradient(#02040c, #070e20 50%, #12172e); transition: opacity 2.4s linear; }
+  & i:last-child { opacity: 0; background: linear-gradient(#6b4d85, #e58a6c 55%, #f4b98a); }
+}
+[data-theme="light"] .backdrop i:first-child { opacity: 0; }
 
 @view-transition { navigation: auto; }
 
@@ -51,4 +69,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
+  :root, .backdrop i:first-child { transition: none; }
 }

@@ -17,7 +17,7 @@ import { talks } from '../data/talks';
     </ul>
     <div data-steps hidden class="mt-4 flex items-center justify-center gap-2 text-[14px] text-soft">
       <button type="button" data-by="-1" aria-label="Previous talk" class="size-11 cursor-pointer hover:text-ink">←</button>
-      <button type="button" data-play class="h-11 min-w-16 cursor-pointer hover:text-ink">pause</button>
+      <span class="min-w-12 text-center tabular-nums"></span>
       <button type="button" data-by="1" aria-label="Next talk" class="size-11 cursor-pointer hover:text-ink">→</button>
     </div>
   </section>
@@ -38,11 +38,13 @@ import { talks } from '../data/talks';
 </style>
 <script>
   const root = document.querySelector<HTMLElement>('#talks')!, cards = [...root.querySelectorAll('li')];
-  const steps = root.querySelector<HTMLElement>('[data-steps]')!, play = root.querySelector<HTMLButtonElement>('[data-play]')!;
+  const steps = root.querySelector<HTMLElement>('[data-steps]')!, count = steps.querySelector('span')!;
   const n = cards.length, SMALL = 0.36, STAY = 3500;
-  let at = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, over = false, since = performance.now();
+  const playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let at = 0, over = false, since = performance.now();
 
   function lay() {
+    count.textContent = `${at + 1} / ${n}`;
     const wide = cards[0]!.offsetWidth, step = wide * SMALL + 14;
     cards.forEach((card, i) => {
       // How far this card is from the large one, the short way round the loop
@@ -57,13 +59,11 @@ import { talks } from '../data/talks';
     });
   }
   function go(to: number) { at = (to + n) % n; since = performance.now(); lay(); }
-  function say() { play.textContent = playing ? 'pause' : 'play'; }
 
   cards.forEach((card, i) => card.addEventListener('click', () => { if (i !== at) go(i); }));
   for (const b of steps.querySelectorAll<HTMLElement>('[data-by]')) b.addEventListener('click', () => go(at + Number(b.dataset.by)));
-  play.addEventListener('click', () => { playing = !playing; since = performance.now(); say(); });
   addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); });
-  // It waits while someone is looking at a card
+  // It waits while someone points at a card or uses the arrows from the keyboard
   const list = root.querySelector('ul')!;
   list.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') over = true; });
   list.addEventListener('pointerleave', () => { over = false; since = performance.now(); });
@@ -74,10 +74,10 @@ import { talks } from '../data/talks';
     from = null;
     if (Math.abs(by) > 40) go(at - Math.sign(by));
   });
-  setInterval(() => { if (playing && !over && from === null && !document.hidden && performance.now() - since > STAY) go(at + 1); }, 250);
+  setInterval(() => { if (playing && !over && !root.querySelector(':focus-visible') && from === null && !document.hidden && performance.now() - since > STAY) go(at + 1); }, 250);
 
   root.dataset.on = ''; steps.hidden = false;
-  say(); lay();
+  lay();
   // The first layout is simply there, and only changes after it move
   root.offsetWidth; root.dataset.ready = '';
   new ResizeObserver(lay).observe(root);

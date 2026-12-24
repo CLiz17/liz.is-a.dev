@@ -1,5 +1,6 @@
 ---
 import '@fontsource-variable/open-sans';
+import '@fontsource-variable/open-sans/wght-italic.css';
 import '../styles/global.css';
 
 interface Props { title: string; description: string; scene?: string }
@@ -30,6 +31,7 @@ const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(
     </script>
   </head>
   <body class="flex min-h-svh flex-col">
+    {!scene && <div class="backdrop" aria-hidden="true"><i></i><i></i></div>}
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-ink focus:p-3 focus:text-ground">Skip to content</a>
     <header class="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-4 pt-5 text-[14px] sm:gap-8">
       <nav aria-label="Main" class="flex gap-4 sm:gap-8">
@@ -46,6 +48,12 @@ const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(
       document.querySelector('#theme')!.addEventListener('click', () => {
         const root = document.documentElement;
         root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+        // Between day and night the sun sets here too, in step with the beach
+        const sunset = document.querySelector('.backdrop')?.lastElementChild;
+        if (sunset && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          sunset.getAnimations().forEach((a) => a.cancel());
+          sunset.animate({ opacity: [0, .8, 0] }, 2400);
+        }
         try { localStorage.setItem('theme', root.dataset.theme); } catch { /* private window */ }
       });
     </script>
