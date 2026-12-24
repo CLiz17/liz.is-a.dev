@@ -1,0 +1,38 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import { talks } from '../data/talks';
+---
+<Base title="Talks by Chaitanya Liz" description="Talks, sessions and workshops by Chaitanya Liz on Git, the command line, React and cybersecurity.">
+  <div class="mx-auto w-full max-w-[70rem] px-5 pt-32 pb-24">
+    <h1 class="font-serif text-5xl tracking-[-.015em]">talks</h1>
+    <p class="mt-4 max-w-[60ch]">Sessions and workshops I’ve given, mostly about Git, GitHub and the command line.</p>
+    <ul class="mt-14 columns-2 gap-4 lg:columns-3">
+      {talks.map((talk, i) => (
+        <li class="mb-8 break-inside-avoid">
+          <button type="button" data-open={talk.id} aria-label={`View the poster for ${talk.title}`} class="block w-full cursor-zoom-in">
+            <Image src={talk.image} alt="" widths={[320, 520, 900]} sizes="(min-width: 1024px) 350px, 50vw" loading={i < 3 ? 'eager' : 'lazy'} class="h-auto w-full rounded-sm" />
+          </button>
+          <h2 class="mt-3 text-[15px] leading-snug font-medium">{talk.title}</h2>
+          <p class="mt-1 text-[13px] text-soft">{[talk.host, talk.date].filter(Boolean).join(', ')}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+  <dialog id="poster" aria-label="Poster" class="m-auto max-h-[92svh] max-w-[92vw] bg-transparent backdrop:bg-black/85">
+    <img alt="" class="max-h-[84svh] w-auto" />
+    <form method="dialog"><button class="mt-2 cursor-pointer py-3 font-mono text-[13px] text-white underline underline-offset-4">close</button></form>
+  </dialog>
+  <script>
+    const dialog = document.querySelector<HTMLDialogElement>('#poster')!, large = dialog.querySelector('img')!;
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
+      button.addEventListener('click', () => {
+        const small = button.querySelector('img')!;
+        large.src = small.srcset.split(', ').pop()!.split(' ')[0]!;
+        large.alt = button.getAttribute('aria-label')!.replace('View the poster', 'Poster');
+        dialog.showModal();
+      });
+    }
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  </script>
+</Base>

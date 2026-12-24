@@ -1,0 +1,21 @@
+---
+title: Line follower
+line: The robot from the home page, for real.
+summary: A two-wheeled robot that calibrates its own line sensors and uses PID control to stay on the track.
+area: hardware
+order: 6
+tools: Arduino Nano, TB6612 motor driver, C++
+photo: ../../assets/projects/line-follower.jpg
+photoAlt: A two-wheeled robot held in one hand, with its sensor strip lit green
+links:
+  - { label: Code on GitHub, href: 'https://github.com/CLiz17/line-follower' }
+---
+A two-wheeled robot that follows a line on the ground. The one on the home page is modelled on it.
+
+## Staying centred
+
+A strip of sensors under the front reports how far the line is from the middle. PID control turns that error into two motor speeds, so the robot corrects gently on straights and harder on bends.
+
+## Different floors
+
+Lines and floors reflect light differently, so the robot calibrates its sensors before it sets off.

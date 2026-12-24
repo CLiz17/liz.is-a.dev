@@ -1,0 +1,67 @@
+---
+// The large picture for a project: a photo, or one of three drawings.
+import { Image } from 'astro:assets';
+import type { CollectionEntry } from 'astro:content';
+
+interface Props { project: CollectionEntry<'projects'>['data']; eager?: boolean; class?: string }
+const { project, eager = false, class: extra = '' } = Astro.props;
+const { drawing, photo, photoAlt, photoFit, photoGround } = project;
+const tiles = Array.from({ length: 28 }, (_, i) => ({ x: 420 + (i % 7) * 118, y: 170 + Math.floor(i / 7) * 118 }));
+const moved = 17;
+const loads = [82, 64, 7, 91, 73, 58, 5, 88, 69, 77, 9, 94, 61, 80];
+---
+<div class:list={['relative overflow-hidden', extra]} style={photo ? `background:${photoGround}` : undefined}>
+  {photo && (
+    <Image src={photo} alt={photoAlt} widths={[480, 800, 1200, 1800]} sizes="(min-width: 768px) 60vw, 100vw" loading={eager ? 'eager' : 'lazy'}
+      class:list={['h-full w-full', photoFit === 'contain' ? 'object-contain p-[8%]' : 'object-cover']} />
+  )}
+  {drawing === 'drift' && (
+    <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" class="h-full w-full" role="img" aria-label="A neat grid of blocks with one block pushed out of place">
+      <defs><linearGradient id="dg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0c4a4e" /><stop offset="1" stop-color="#0a2630" /></linearGradient></defs>
+      <rect width="1200" height="800" fill="url(#dg)" />
+      {tiles.map((t, i) => i === moved
+        ? <rect x={t.x} y={t.y} width="100" height="100" fill="none" stroke="#ff8dc0" stroke-width="3" stroke-dasharray="10 9" />
+        : <rect x={t.x} y={t.y} width="100" height="100" fill="#8fd6cf" opacity={0.5 + ((i * 7) % 5) / 12} />)}
+      <g transform={`translate(${tiles[moved]!.x + 58} ${tiles[moved]!.y + 46}) rotate(13)`}>
+        <rect x="10" y="14" width="100" height="100" fill="#04161c" opacity=".55" /><rect width="100" height="100" fill="#ff4d9d" />
+      </g>
+      <text x="80" y="130" class="cover-name">Drift</text><text x="80" y="194" class="cover-name">detection</text>
+    </svg>
+  )}
+  {drawing === 'cost' && (
+    <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" class="h-full w-full" role="img" aria-label="A row of tall bars with three nearly empty ones picked out in yellow">
+      <defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2456d6" /><stop offset="1" stop-color="#143a9e" /></linearGradient></defs>
+      <rect width="1200" height="800" fill="url(#cg)" />
+      {loads.map((load, i) => {
+        const x = 80 + i * 75, idle = load < 10;
+        return <g>
+          <rect x={x} y="290" width="56" height="430" fill={idle ? 'none' : '#ffffff'} fill-opacity=".13" stroke={idle ? '#ffe14a' : 'none'} stroke-width="3" />
+          <rect x={x} y={720 - load * 4.3} width="56" height={load * 4.3} fill={idle ? '#ffe14a' : '#cfe0ff'} />
+        </g>;
+      })}
+      <text x="80" y="140" class="cover-name">{project.title}</text>
+      <text x="80" y="206" class="cover-note">Which of these is nobody using?</text>
+    </svg>
+  )}
+  {drawing === 'tracking' && (
+    <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" class="h-full w-full" role="img" aria-label="Three camera views, with the same car followed from one to the next">
+      <rect width="1200" height="800" fill="#e2572f" />
+      {[[80, 290, 60], [440, 230, 130], [800, 330, 165]].map(([x, y, car], i) => (
+        <g transform={`translate(${x} ${y})`}>
+          <rect x="12" y="14" width="320" height="380" fill="#8f2b12" /><rect width="320" height="380" fill="#2b1712" />
+          <path d="M0 380 L120 110 H200 L320 380Z" fill="#4b3028" /><path d="M160 130v40M160 205v55M160 300v70" stroke="#e8c9b8" stroke-width="6" />
+          <g transform={`translate(${car! - 20} ${190 + i * 25})`}>
+            <path d="M8 34 L22 6 H78 L92 34 V74 H8Z" fill="#fff3ea" /><path d="M26 12 H74 L83 34 H17Z" fill="#2b1712" /><rect x="34" y="50" width="32" height="12" fill="#ffe14a" />
+            <rect x="-8" y="-10" width="116" height="100" fill="none" stroke="#ffe14a" stroke-width="5" />
+          </g>
+        </g>
+      ))}
+      <path d="M240 510 C340 640 430 610 560 535 S800 650 950 605" fill="none" stroke="#ffe14a" stroke-width="5" stroke-dasharray="14 12" opacity=".9" />
+      <text x="80" y="140" class="cover-name">Beyond IntelliSystem</text>
+    </svg>
+  )}
+</div>
+<style>
+  .cover-name { font: 400 84px "Instrument Serif", serif; letter-spacing: -.01em; fill: #fff; }
+  .cover-note { font: 400 30px "Geist Variable", sans-serif; fill: #dbe6ff; }
+</style>

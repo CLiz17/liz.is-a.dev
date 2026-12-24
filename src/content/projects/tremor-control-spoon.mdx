@@ -1,0 +1,27 @@
+---
+title: Tremor control spoon
+line: A spoon that steadies itself.
+summary: A motorised spoon that suppresses hand tremors while eating, for people with Parkinson’s or essential tremor.
+area: hardware
+order: 5
+tools: Arduino Nano, MPU6050, SG90 servo, C++
+photo: ../../assets/projects/tremor.jpg
+photoAlt: A white spoon with an Arduino, motion sensor and servo built into its handle
+links:
+  - { label: Watch the demo, href: 'https://youtu.be/UNjFe0RsDr0' }
+  - { label: Spoon on GitHub, href: 'https://github.com/CLiz17/tremor-stabilising-spoon' }
+  - { label: Sensor code, href: 'https://github.com/CLiz17/tremor-stabilisation' }
+---
+import Flow from '../../components/Flow.astro';
+
+Eating is hard when your hand shakes. This spoon is for people with Parkinson’s or essential tremor: it senses the shake and moves against it.
+
+## Sense, then correct
+
+An accelerometer and a gyroscope each measure tilt imperfectly. A complementary filter combines them into one steady estimate, and a servo uses it to move the spoon.
+
+<Flow steps={['Read the motion sensor', 'Estimate the angle', 'Move the servo', 'Repeat']} />
+
+## Calibration
+
+Every sensor is slightly off. A separate sketch measures those offsets first, so the angles start out accurate.

@@ -1,0 +1,55 @@
+---
+import '@fontsource-variable/geist-mono';
+import '@fontsource-variable/geist';
+import '@fontsource/instrument-serif';
+import '../styles/global.css';
+
+interface Props { title: string; description: string; scene?: string }
+const { title, description, scene } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
+const nav = [['/', 'home'], ['/projects/', 'projects'], ['/talks/', 'talks'], ['/about/', 'about']];
+const here = Astro.url.pathname.replace(/\/?$/, '/');
+const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(href));
+---
+<!doctype html>
+<html lang="en" data-theme="dark" data-scene={scene}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={new URL('/share.jpg', Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script is:inline>
+      try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch {}
+    </script>
+  </head>
+  <body class="flex min-h-svh flex-col">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-ink focus:p-3 focus:text-ground">Skip to content</a>
+    <header class="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-4 pt-5 text-[14px] sm:gap-8">
+      <nav aria-label="Main" class="flex gap-4 sm:gap-8">
+        {nav.map(([href, label]) => (
+          <a href={href} aria-current={isHere(href) ? 'page' : undefined} class="py-3 text-soft transition-colors hover:text-ink aria-[current=page]:text-ink">{label}</a>
+        ))}
+      </nav>
+      <button id="theme" type="button" aria-label="Switch between light and dark" class="grid size-11 cursor-pointer place-items-center text-soft transition-colors hover:text-ink">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.5" /><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" /></svg>
+      </button>
+    </header>
+    <main id="main" class="flex flex-1 flex-col"><slot /></main>
+    <script>
+      document.querySelector('#theme')!.addEventListener('click', () => {
+        const root = document.documentElement;
+        root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+        try { localStorage.setItem('theme', root.dataset.theme); } catch { /* private window */ }
+      });
+    </script>
+  </body>
+</html>

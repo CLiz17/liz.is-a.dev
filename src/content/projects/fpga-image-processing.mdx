@@ -1,0 +1,28 @@
+---
+title: FPGA image processing
+line: A blur filter built as hardware.
+summary: A box blur filter designed in Verilog and run on a Zynq ZedBoard, during an internship at IIT Palakkad.
+area: hardware
+year: '2023'
+order: 7
+tools: Verilog, Xilinx Vivado, Vitis
+photo: ../../assets/projects/lena-grey.png
+photoAlt: A test photo beside the same photo after the blur filter
+photoFit: contain
+photoGround: '#2f3a44'
+links:
+  - { label: Code on GitHub, href: 'https://github.com/CLiz17/image-processing-ip' }
+---
+import Flow from '../../components/Flow.astro';
+
+Built during my junior internship at IPTIF, IIT Palakkad. Instead of running a blur as software, I built it as a block of hardware.
+
+## Three modules
+
+A line buffer holds rows of the image, a convolution module applies a 3 × 3 kernel, and control logic keeps the two in step.
+
+<Flow steps={['Image in', 'Line buffer', '3 × 3 convolution', 'Image out']} />
+
+## Checking it
+
+I simulated the block with a testbench first, then used Vitis to generate the output image on the ZedBoard.

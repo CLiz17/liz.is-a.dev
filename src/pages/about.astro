@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro';
+import Waveform from '../components/Waveform.astro';
+import { awards, monthName, roles, skills } from '../data/career';
+---
+<Base title="About Chaitanya Liz" description="Experience, skills and awards of Chaitanya Liz, a DevOps engineer with a background in electronics.">
+  <div class="mx-auto w-full max-w-[60rem] px-5 pt-32 pb-24">
+    <h1 class="font-serif text-5xl tracking-[-.015em]">about</h1>
+    <p class="mt-4 max-w-[62ch] text-lg leading-relaxed">I trained in electronics, where I built things that sense and correct themselves. I now do the same for cloud infrastructure: automation that notices when something has drifted and helps put it right.</p>
+    <p class="mt-4 max-w-[62ch] leading-relaxed text-soft">I’m from Kerala and live in Bengaluru. I speak English, Hindi, Malayalam and Spanish. Away from work, I play the piano, paint and swim.</p>
+
+    <div class="mt-16"><Waveform /></div>
+
+    <h2 class="mt-20 section-title">experience</h2>
+    <ol class="mt-5">
+      {roles.map((role) => (
+        <li class="grid gap-1 border-t border-faint py-5 sm:grid-cols-[13rem_1fr] sm:gap-8">
+          <p class="font-mono text-[13px] leading-6 text-soft">{monthName(role.from)} – {role.to ? monthName(role.to) : 'now'}</p>
+          <div><h3 class="font-medium">{role.title}</h3><p class="text-soft">{role.place}</p><p class="mt-2">{role.note}</p></div>
+        </li>
+      ))}
+    </ol>
+
+    <h2 class="mt-16 section-title">skills</h2>
+    <dl class="mt-5">
+      {skills.map(([area, list]) => (
+        <div class="grid gap-1 border-t border-faint py-4 sm:grid-cols-[13rem_1fr] sm:gap-8"><dt class="text-soft">{area}</dt><dd>{list}</dd></div>
+      ))}
+    </dl>
+
+    <h2 class="mt-16 section-title">awards</h2>
+    <ul class="mt-5">
+      {awards.map((award) => (
+        <li class="grid gap-1 border-t border-faint py-4 sm:grid-cols-[13rem_1fr] sm:gap-8">
+          <p class="font-mono text-[13px] leading-6 text-soft">{monthName(award.at)}</p><p><span class="font-medium">{award.title}</span>, {award.event}</p>
+        </li>
+      ))}
+    </ul>
+
+    <h2 class="mt-16 section-title">get in touch</h2>
+    <p class="mt-4">Message me on <a class="line-link" href="https://www.t.me/lizchaitanya">Telegram</a> or <a class="line-link" href="https://www.linkedin.com/in/lizchaitanya">LinkedIn</a>.</p>
+  </div>
+</Base>

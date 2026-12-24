@@ -1,0 +1,97 @@
+---
+import { awards, monthName, roles, talkMonths } from '../data/career';
+const lanes = [...new Set(roles.map((r) => r.lane))].map((name) => ({
+  name, on: roles.filter((r) => r.lane === name).map((r) => ({ from: r.from, to: r.to, text: r.title })), at: [] as { at: string; text: string }[],
+}));
+lanes.push({ name: 'Hackathons', on: [], at: awards.map((a) => ({ at: a.at, text: `${a.title}, ${a.event}` })) });
+lanes.push({ name: 'Talks', on: [], at: talkMonths.map((at) => ({ at, text: 'Gave a talk' })) });
+---
+<div id="waveform" data-lanes={JSON.stringify(lanes)} class="font-mono text-[13px]">
+  <p class="min-h-16 leading-relaxed sm:min-h-12"><b class="mr-4 font-medium text-accent">{monthName('2024-08')}</b><span class="text-ink">{roles[0]!.title}</span></p>
+  <div class="relative">
+    <svg class="block w-full overflow-visible" height="260" aria-hidden="true"></svg>
+    <input id="month" type="range" min="0" max="1" class="absolute inset-y-0 right-0 m-0 h-full cursor-ew-resize touch-pan-y opacity-0" aria-label="Move through my career, month by month" />
+  </div>
+</div>
+<style>
+  #waveform input:focus-visible { opacity: 1; background: none; appearance: none; }
+</style>
+<script>
+  type Lane = { name: string; on: { from: string; to: string | null; text: string }[]; at: { at: string; text: string }[] };
+  const root = document.querySelector<HTMLElement>('#waveform')!;
+  const lanes: Lane[] = JSON.parse(root.dataset.lanes!);
+  const svg = root.querySelector('svg')!, slider = root.querySelector('input')!;
+  const when = root.querySelector('b')!, what = root.querySelector('span')!;
+  const names = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  const count = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5)) - 1;
+  const first = Math.min(...lanes.flatMap((l) => [...l.on.map((s) => count(s.from)), ...l.at.map((s) => count(s.at))]));
+  const today = new Date();
+  const now = today.getFullYear() * 12 + today.getMonth() - first, span = now + 1;
+  const month = (d: string) => count(d) - first;
+  let x = (_: number) => 0;
+
+  function show() {
+    const m = Number(slider.value), cx = m >= now ? x(span) - 1 : x(m + 0.5);
+    svg.querySelector('#past rect')!.setAttribute('width', String(cx));
+    svg.querySelector('#cursor')!.setAttribute('transform', `translate(${cx} 0)`);
+    const label = `${names[(m + first) % 12]} ${Math.floor((m + first) / 12)}`;
+    const found = lanes.flatMap((l) => [
+      ...l.on.filter((s) => m >= month(s.from) && (!s.to || m <= month(s.to))).map((s) => `${s.text}, ${l.name}`),
+      ...l.at.filter((s) => m === month(s.at)).map((s) => s.text),
+    ]);
+    when.textContent = label;
+    what.textContent = found.join(' + ') || 'Freelance projects';
+    slider.setAttribute('aria-valuetext', `${label}: ${what.textContent}`);
+  }
+
+  function draw() {
+    const width = svg.clientWidth;
+    if (!width) return;
+    const narrow = width < 560, gutter = narrow ? 0 : 130, row = narrow ? 44 : 38, high = 20, top = narrow ? 22 : 10;
+    const bottom = top + lanes.length * row;
+    x = (m) => gutter + (m / span) * (width - gutter);
+    slider.style.width = `${width - gutter}px`;
+    svg.setAttribute('height', String(bottom + 24));
+    let grid = '', labels = '', trace = '';
+    for (let y = Math.ceil(first / 12); y * 12 - first < span; y++) {
+      const gx = x(y * 12 - first);
+      grid += `<path d="M${gx} 0V${bottom}" stroke="var(--faint)"/>`;
+      if (width - gx > 34) grid += `<text x="${gx + 5}" y="${bottom + 18}" fill="var(--soft)">${narrow ? `’${String(y).slice(2)}` : y}</text>`;
+    }
+    lanes.forEach((lane, i) => {
+      const lo = top + i * row + high, hi = lo - high;
+      labels += `<text x="0" y="${narrow ? hi - 5 : lo - 5}" fill="var(--soft)">${lane.name}</text>`;
+      // Overlapping roles in one place are drawn as one block
+      const blocks = lane.on.map((s) => [x(month(s.from)), s.to ? x(month(s.to) + 0.8) : width] as [number, number])
+        .concat(lane.at.map((s) => [x(month(s.at) + 0.2), x(month(s.at) + 0.8)])).sort((a, b) => a[0] - b[0])
+        .reduce<[number, number][]>((all, [a, b]) => {
+          const last = all[all.length - 1];
+          if (last && a <= last[1]) last[1] = Math.max(last[1], b); else all.push([a, b]);
+          return all;
+        }, []);
+      let d = `M${gutter} ${lo}`;
+      for (const [a, b] of blocks) {
+        d += `H${a}V${hi}H${b}${b < width ? `V${lo}` : ''}`;
+        if (lane.on.length) trace += `<rect x="${a}" y="${hi}" width="${b - a}" height="${high}" fill="currentColor" fill-opacity=".14"/>`;
+      }
+      if (blocks[blocks.length - 1]![1] < width) d += `H${width}`;
+      trace += `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+    });
+    svg.innerHTML = `<clipPath id="past"><rect y="-10" height="${bottom + 10}" width="0"/></clipPath>${grid}${labels}
+      <g opacity=".35">${trace}</g><g clip-path="url(#past)">${trace}</g>
+      <g id="cursor"><path d="M0 0V${bottom}" stroke="var(--accent)" stroke-width="2"/><rect x="-5" y="-5" width="10" height="10" fill="var(--accent)"/></g>`;
+    show();
+  }
+
+  slider.max = String(now);
+  slider.value = String(now);
+  slider.addEventListener('input', show);
+  slider.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const box = slider.getBoundingClientRect();
+    slider.value = String(Math.floor(((e.clientX - box.left) / box.width) * span));
+    show();
+  });
+  new ResizeObserver(draw).observe(svg);
+  draw();
+</script>

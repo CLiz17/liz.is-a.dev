@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --color-ground: var(--ground);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+}
+
+:root {
+  color-scheme: dark;
+  --ground: #1a1817;
+  --ink: #fbf3ef;
+  --soft: #a59b97;
+  --faint: #3a3533;
+  --accent: #ff4d9d;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #fcfafa;
+  --ink: #221b1e;
+  --soft: #6f6468;
+  --faint: #ded5d8;
+  --accent: #d0006f;
+}
+
+/* The home page sits on the beach, so its small text needs to hold up against sky and sand */
+:root[data-scene="beach"] { --soft: #c3cbdc; }
+:root[data-scene="beach"][data-theme="light"] { --ink: #14212b; --soft: #2c4250; --accent: #a80058; }
+
+@view-transition { navigation: auto; }
+
+@layer base {
+  body { @apply bg-ground text-ink font-sans antialiased; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+}
+@utility section-title {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  line-height: 1.1;
+  letter-spacing: -.01em;
+}
+@utility line-link {
+  text-decoration: underline;
+  text-decoration-color: var(--soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+  &:hover { text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
+}
+
+/* Text inside project write-ups */
+.prose h2 { margin-top: 4rem; font-family: var(--font-serif); font-size: 1.75rem; line-height: 1.15; letter-spacing: -.01em; }
+.prose p { margin-top: .75rem; line-height: 1.7; max-width: 65ch; text-wrap: pretty; }
+.prose figure, .prose > img { margin-top: 1.75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+}

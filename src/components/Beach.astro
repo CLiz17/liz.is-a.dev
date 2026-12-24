@@ -1,0 +1,18 @@
+<div id="beach" class="absolute inset-0 overflow-hidden">
+  <canvas class="absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
+  <canvas class="absolute inset-0 h-full w-full touch-pan-y" role="img" aria-label="A beach you can play on. Gather the sand to build a castle. In dark mode it is night, and the waves glow blue."></canvas>
+  <p class="absolute bottom-3 right-5 flex gap-3">
+    <button type="button" data-do="castle" class="sr-only focus-visible:not-sr-only focus-visible:underline">Build a castle</button>
+    <button type="button" data-do="tide" class="sr-only focus-visible:not-sr-only focus-visible:underline">Call the tide</button>
+  </p>
+  <p data-said aria-live="polite" class="sr-only"></p>
+</div>
+<style>
+  /* Shown before the scene starts, and where WebGL is not available */
+  #beach { background: linear-gradient(#010207, #070e20 52%, #03101a 52%, #0a3040 67%, #0c0f18 68%, #1c1b25); }
+  :global([data-theme="light"]) #beach { background: linear-gradient(#5cb0e6, #e6f5f2 52%, #1c7f9f 52%, #63cdca 67%, #b48e62 68%, #eed4a0); }
+</style>
+<script>
+  import { startBeach } from '../scripts/beach';
+  startBeach(document.querySelector('#beach')!);
+</script>

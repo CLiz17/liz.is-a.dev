@@ -1,0 +1,50 @@
+---
+import Base from '../../layouts/Base.astro';
+import Cover from '../../components/Cover.astro';
+import { getProjects, more } from '../../data/projects';
+const projects = await getProjects();
+---
+<Base title="Projects by Chaitanya Liz" description="DevOps, machine learning research and hardware projects by Chaitanya Liz.">
+  <h1 class="sr-only">Projects</h1>
+  <ul id="row" class="flex flex-col gap-14 px-5 pt-24 md:min-h-[88svh] md:flex-row md:items-center md:gap-3 md:overflow-x-auto md:px-[max(5vw,calc(50vw-28rem))] md:pt-20 md:[scrollbar-width:none]">
+    {projects.map(({ id, data }, i) => (
+      <li class="shrink-0 md:w-[min(60vw,93svh)]">
+        <a href={`/projects/${id}/`} class="group block">
+          <span class="relative block">
+            <Cover project={data} eager={i < 2} class="aspect-[3/2] rounded-xl md:rounded-none" />
+            <span aria-hidden="true" class="absolute bottom-4 left-4 hidden rounded-full bg-black/70 px-3.5 py-2 font-mono text-[12px] text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 md:block">view project</span>
+          </span>
+          <span class="mt-4 flex items-baseline gap-3">
+            <h2 class="font-serif text-[1.75rem] leading-none md:text-[1.6rem]">{data.title}</h2>
+            <span class="font-mono text-[12px] text-soft">{[data.area, data.year].filter(Boolean).join(', ')}</span>
+          </span>
+          <span class="mt-1 hidden text-[14px] text-soft md:block">{data.line}</span>
+          <span class="mt-2 block leading-relaxed text-soft md:hidden">{data.summary}</span>
+          <span class="mt-4 inline-block rounded-full bg-faint px-4 py-2 text-[14px] md:hidden">View project</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+  <section class="mx-auto w-full max-w-[60rem] px-5 pt-20 pb-24 md:pt-8">
+    <h2 class="section-title">smaller builds and client sites</h2>
+    <ul class="mt-5 grid gap-x-12 sm:grid-cols-2">
+      {more.map((item) => (
+        <li class="border-t border-faint"><a href={item.href} class="group block py-4">
+          <span class="font-medium group-hover:text-accent">{item.title}</span>
+          <span class="mt-0.5 block text-[14px] text-soft">{item.line}</span>
+        </a></li>
+      ))}
+    </ul>
+  </section>
+  <script>
+    // On wide screens an ordinary mouse wheel moves the row sideways, until it reaches the end
+    const row = document.querySelector<HTMLElement>('#row')!;
+    row.addEventListener('wheel', (e) => {
+      const room = row.scrollWidth - row.clientWidth;
+      if (room < 2 || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if ((e.deltaY > 0 && row.scrollLeft >= room - 1) || (e.deltaY < 0 && (row.scrollLeft <= 0 || scrollY > 0))) return;
+      e.preventDefault();
+      row.scrollLeft += e.deltaMode ? e.deltaY * 30 : e.deltaY;
+    }, { passive: false });
+  </script>
+</Base>
