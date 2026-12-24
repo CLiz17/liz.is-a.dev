@@ -66,11 +66,9 @@ export function startBeach(root: HTMLElement) {
     for (const toy of ['bucket', 'spade'] as const) kept[toy] = clearOf(toy) ?? kept[toy];
     if (before === `${width} ${height}`) return;
     sand = createSand(width, SHORE * height, height);
-    // A few low heaps, so the beach already looks played with
-    for (const [u, v, k] of (isPhone() ? [[0.58, 0.96, 0.4]] : [[0.62, 0.9, 0.45], [0.93, 0.12, 0.3], [0.78, 0.92, 0.35]]) as [number, number, number][]) {
-      const p = place(ground, u, v);
-      sand.pour(p.x, p.y, 30 * p.s, enough() * k);
-    }
+    // One low heap, as a hint that the sand can be played with
+    const heap = isPhone() ? place(ground, 0.58, 0.96) : place(ground, 0.78, 0.92);
+    sand.pour(heap.x, heap.y, 30 * heap.s, enough() * 0.4);
     for (const k of kept.castles) { const p = place(ground, k.u, k.v); sand.pour(p.x, p.y + 4 * p.s, castleWidth(k, p.s) * 0.62, enough() * 0.3); }
     for (let i = 0; i < 60; i++) sand.settle(0);
   }
