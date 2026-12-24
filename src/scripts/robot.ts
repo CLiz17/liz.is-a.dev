@@ -150,7 +150,7 @@ export function startRobot(root: HTMLElement) {
     const done = bot.near / path.length;
     for (const c of cells) square(c.x, c.y, c.at <= done ? colours.soft : colours.faint);
 
-    ctx.font = '12px "Geist Mono Variable", monospace';
+    ctx.font = '12px "Open Sans Variable", sans-serif';
     ctx.textAlign = 'center';
     STOPS.forEach((name, i) => {
       const at = (i + 0.5) / STOPS.length;

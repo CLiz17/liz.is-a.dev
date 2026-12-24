@@ -1,43 +1,52 @@
 ---
 import Base from '../layouts/Base.astro';
-import Waveform from '../components/Waveform.astro';
-import { awards, monthName, roles, skills } from '../data/career';
+const github = 'https://github.com/CLiz17/';
+type Line = { text: string; note?: string; href?: string };
+const facts: [string, Line[]][] = [
+  ['from', [{ text: 'Kerala, living in Bengaluru' }]],
+  ['speaks', [{ text: 'English, Hindi, Malayalam, Spanish' }]],
+  ['off work', [{ text: 'Piano, painting, swimming' }]],
+  ['college', [{ text: 'B.Tech in Electronics and Communication', note: 'NSS College of Engineering, 2020–24' }]],
+  ['machine learning', [
+    { text: 'Deepfake detection', note: 'IIT Palakkad, 2023–24', href: `${github}densenet-deepfake` },
+    { text: 'Facial expression recognition', href: `${github}facial-expression-detection` },
+    { text: 'Reading brainwaves with OpenBCI', href: `${github}OpenBCI-Data` },
+  ]],
+  ['electronics', [
+    { text: 'Image processing on an FPGA', note: 'IIT Palakkad, 2023', href: `${github}image-processing-ip` },
+    { text: 'RSA encryption in Verilog', note: 'IIT Guwahati, 2022–23' },
+    { text: 'Line follower robot', href: `${github}line-follower` },
+    { text: 'Number pad door lock', href: `${github}doorlock-8051` },
+  ]],
+  ['works with', [{ text: 'Azure, Terraform, GitHub Actions, Jenkins, Docker, Python, Bash' }]],
+  ['led', [
+    { text: 'IEDC NSSCE', note: 'Chief Executive Lead, two years' },
+    { text: 'GTech MuLearn', note: 'Interest Group Lead, 2021–22' },
+  ]],
+  ['won', [
+    { text: 'Tink-Her-Hack ’22', note: '1st runner up' },
+    { text: 'HAC’KP ’21', note: 'Winner' },
+    { text: 'Consilio UI/UX', note: 'Winner, 2020' },
+    { text: 'HAC’KP ’20', note: 'Best performing' },
+  ]],
+];
 ---
-<Base title="About Chaitanya Liz" description="Experience, skills and awards of Chaitanya Liz, a DevOps engineer with a background in electronics.">
-  <div class="mx-auto w-full max-w-[60rem] px-5 pt-32 pb-24">
-    <h1 class="font-serif text-5xl tracking-[-.015em]">about</h1>
-    <p class="mt-4 max-w-[62ch] text-lg leading-relaxed">I trained in electronics, where I built things that sense and correct themselves. I now do the same for cloud infrastructure: automation that notices when something has drifted and helps put it right.</p>
-    <p class="mt-4 max-w-[62ch] leading-relaxed text-soft">I’m from Kerala and live in Bengaluru. I speak English, Hindi, Malayalam and Spanish. Away from work, I play the piano, paint and swim.</p>
-
-    <div class="mt-16"><Waveform /></div>
-
-    <h2 class="mt-20 section-title">experience</h2>
-    <ol class="mt-5">
-      {roles.map((role) => (
-        <li class="grid gap-1 border-t border-faint py-5 sm:grid-cols-[13rem_1fr] sm:gap-8">
-          <p class="font-mono text-[13px] leading-6 text-soft">{monthName(role.from)} – {role.to ? monthName(role.to) : 'now'}</p>
-          <div><h3 class="font-medium">{role.title}</h3><p class="text-soft">{role.place}</p><p class="mt-2">{role.note}</p></div>
-        </li>
-      ))}
-    </ol>
-
-    <h2 class="mt-16 section-title">skills</h2>
-    <dl class="mt-5">
-      {skills.map(([area, list]) => (
-        <div class="grid gap-1 border-t border-faint py-4 sm:grid-cols-[13rem_1fr] sm:gap-8"><dt class="text-soft">{area}</dt><dd>{list}</dd></div>
+<Base title="About Chaitanya Liz" description="Chaitanya Liz: college, machine learning and electronics projects, and awards.">
+  <div class="mx-auto w-full max-w-[44rem] px-5 pt-32 pb-24 text-[15px] leading-[27px]">
+    <h1 class="sr-only">About</h1>
+    <dl class="grid gap-y-7">
+      {facts.map(([name, lines]) => (
+        <div class="sm:grid sm:grid-cols-[10rem_1fr]">
+          <dt class="text-soft">{name}</dt>
+          {lines.map((l) => (
+            <dd class="flex flex-col sm:col-start-2 sm:flex-row sm:justify-between sm:gap-6">
+              {l.href ? <a class="line-link self-start" href={l.href} target="_blank" rel="noopener">{l.text}</a> : <span>{l.text}</span>}
+              {l.note && <span class="text-soft">{l.note}</span>}
+            </dd>
+          ))}
+        </div>
       ))}
     </dl>
-
-    <h2 class="mt-16 section-title">awards</h2>
-    <ul class="mt-5">
-      {awards.map((award) => (
-        <li class="grid gap-1 border-t border-faint py-4 sm:grid-cols-[13rem_1fr] sm:gap-8">
-          <p class="font-mono text-[13px] leading-6 text-soft">{monthName(award.at)}</p><p><span class="font-medium">{award.title}</span>, {award.event}</p>
-        </li>
-      ))}
-    </ul>
-
-    <h2 class="mt-16 section-title">get in touch</h2>
-    <p class="mt-4">Message me on <a class="line-link" href="https://www.t.me/lizchaitanya">Telegram</a> or <a class="line-link" href="https://www.linkedin.com/in/lizchaitanya">LinkedIn</a>.</p>
+    <p class="mt-12 text-soft"><a class="line-link hover:text-ink" href="https://www.linkedin.com/in/lizchaitanya" target="_blank" rel="noopener">linkedin</a> / <a class="line-link hover:text-ink" href="https://www.t.me/lizchaitanya" target="_blank" rel="noopener">telegram</a></p>
   </div>
 </Base>

@@ -9,4 +9,6 @@ Chaitanya Liz's portfolio. Built with Astro and Tailwind.
 
 **Add a talk:** put the poster in `src/assets/talks` and add a line to `src/data/talks.ts`.
 
-**Change your roles:** edit `src/data/career.ts`. It feeds both the waveform and the list on the about page.
+**Choose the projects shown:** edit `shown` in `src/data/projects.ts`. A project with a GitHub link opens there; any other opens its own page.
+
+**Change the about page:** edit the list at the top of `src/pages/about.astro`.

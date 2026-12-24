@@ -2,7 +2,7 @@
 interface Props { steps: string[] }
 const { steps } = Astro.props;
 ---
-<ol class="mt-7 grid gap-px overflow-hidden rounded-md bg-faint font-mono text-[13px] sm:auto-cols-fr sm:grid-flow-col">
+<ol class="mt-7 grid gap-px overflow-hidden rounded-md bg-faint text-[13px] sm:auto-cols-fr sm:grid-flow-col">
   {steps.map((step, i) => (
     <li class="flex items-center gap-3 bg-ground px-4 py-4 sm:min-h-28 sm:flex-col sm:items-start sm:justify-between">
       <span class:list={['size-2.5 shrink-0', i === steps.length - 1 ? 'bg-accent' : 'bg-soft']} aria-hidden="true"></span>

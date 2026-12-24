@@ -4,35 +4,81 @@ import Base from '../layouts/Base.astro';
 import { talks } from '../data/talks';
 ---
 <Base title="Talks by Chaitanya Liz" description="Talks, sessions and workshops by Chaitanya Liz on Git, the command line, React and cybersecurity.">
-  <div class="mx-auto w-full max-w-[70rem] px-5 pt-32 pb-24">
-    <h1 class="font-serif text-5xl tracking-[-.015em]">talks</h1>
-    <p class="mt-4 max-w-[60ch]">Sessions and workshops I’ve given, mostly about Git, GitHub and the command line.</p>
-    <ul class="mt-14 columns-2 gap-4 lg:columns-3">
+  <h1 class="sr-only">Talks</h1>
+  <section id="talks" aria-label="Talks, one at a time" class="flex flex-1 flex-col justify-center overflow-hidden pt-24 pb-8">
+    <!-- Without scripts this is a plain row to scroll. With them, one card is large and the rest wait beside it. -->
+    <ul class="flex gap-5 overflow-x-auto px-5">
       {talks.map((talk, i) => (
-        <li class="mb-8 break-inside-avoid">
-          <button type="button" data-open={talk.id} aria-label={`View the poster for ${talk.title}`} class="block w-full cursor-zoom-in">
-            <Image src={talk.image} alt="" widths={[320, 520, 900]} sizes="(min-width: 1024px) 350px, 50vw" loading={i < 3 ? 'eager' : 'lazy'} class="h-auto w-full rounded-sm" />
-          </button>
-          <h2 class="mt-3 text-[15px] leading-snug font-medium">{talk.title}</h2>
-          <p class="mt-1 text-[13px] text-soft">{[talk.host, talk.date].filter(Boolean).join(', ')}</p>
+        <li class="w-64 shrink-0">
+          <Image src={talk.image} alt={`Poster for ${talk.title}`} widths={[320, 520, 900]} sizes="(min-width: 640px) 520px, 80vw" loading={i < 4 || i > talks.length - 4 ? 'eager' : 'lazy'} draggable="false" class="h-80 w-full object-contain" />
+          <div data-words class="mt-4 text-center"><h2 class="font-semibold">{talk.title}</h2><p class="mt-1 text-[15px] text-soft">{[talk.host, talk.date].filter(Boolean).join(', ')}</p></div>
         </li>
       ))}
     </ul>
-  </div>
-  <dialog id="poster" aria-label="Poster" class="m-auto max-h-[92svh] max-w-[92vw] bg-transparent backdrop:bg-black/85">
-    <img alt="" class="max-h-[84svh] w-auto" />
-    <form method="dialog"><button class="mt-2 cursor-pointer py-3 font-mono text-[13px] text-white underline underline-offset-4">close</button></form>
-  </dialog>
-  <script>
-    const dialog = document.querySelector<HTMLDialogElement>('#poster')!, large = dialog.querySelector('img')!;
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
-      button.addEventListener('click', () => {
-        const small = button.querySelector('img')!;
-        large.src = small.srcset.split(', ').pop()!.split(' ')[0]!;
-        large.alt = button.getAttribute('aria-label')!.replace('View the poster', 'Poster');
-        dialog.showModal();
-      });
-    }
-    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-  </script>
+    <div data-steps hidden class="mt-4 flex items-center justify-center gap-2 text-[14px] text-soft">
+      <button type="button" data-by="-1" aria-label="Previous talk" class="size-11 cursor-pointer hover:text-ink">←</button>
+      <button type="button" data-play class="h-11 min-w-16 cursor-pointer hover:text-ink">pause</button>
+      <button type="button" data-by="1" aria-label="Next talk" class="size-11 cursor-pointer hover:text-ink">→</button>
+    </div>
+  </section>
 </Base>
+<style>
+  #talks[data-on] {
+    --tall: min(58svh, 34rem); --wide: min(62vw, calc(var(--tall) * .95));
+    & ul { position: relative; display: block; height: calc(var(--tall) + 6rem); overflow: visible; padding: 0; }
+    & li { position: absolute; left: calc(50% - var(--wide) / 2); top: 0; width: var(--wide); cursor: pointer; }
+    &[data-ready] li { transition: transform .7s cubic-bezier(.22, 1, .36, 1), opacity .5s; }
+    & li[data-large] { cursor: default; }
+    & li :global(img) { height: var(--tall); }
+    & [data-words] { opacity: 0; width: 88vw; max-width: 34rem; position: relative; left: 50%; translate: -50%; }
+    &[data-ready] [data-words] { transition: opacity .3s; }
+    & [data-large] [data-words] { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) { #talks[data-ready] li, #talks[data-ready] [data-words] { transition: none; } }
+</style>
+<script>
+  const root = document.querySelector<HTMLElement>('#talks')!, cards = [...root.querySelectorAll('li')];
+  const steps = root.querySelector<HTMLElement>('[data-steps]')!, play = root.querySelector<HTMLButtonElement>('[data-play]')!;
+  const n = cards.length, SMALL = 0.36, STAY = 3500;
+  let at = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, over = false, since = performance.now();
+
+  function lay() {
+    const wide = cards[0]!.offsetWidth, step = wide * SMALL + 14;
+    cards.forEach((card, i) => {
+      // How far this card is from the large one, the short way round the loop
+      const d = ((i - at + n + Math.floor(n / 2)) % n) - Math.floor(n / 2), side = Math.sign(d), far = Math.abs(d);
+      const tall = card.querySelector('img')!.offsetHeight;
+      card.style.transformOrigin = `50% ${tall / 2}px`;
+      card.style.transform = d ? `translateX(${side * (wide / 2 + step / 2 + 14 + (far - 1) * step)}px) scale(${SMALL})` : 'none';
+      card.style.opacity = d ? (far > 5 ? '0' : '.55') : '1';
+      card.style.visibility = far > 6 ? 'hidden' : 'visible';
+      card.toggleAttribute('data-large', !d);
+      card.setAttribute('aria-hidden', String(!!d));
+    });
+  }
+  function go(to: number) { at = (to + n) % n; since = performance.now(); lay(); }
+  function say() { play.textContent = playing ? 'pause' : 'play'; }
+
+  cards.forEach((card, i) => card.addEventListener('click', () => { if (i !== at) go(i); }));
+  for (const b of steps.querySelectorAll<HTMLElement>('[data-by]')) b.addEventListener('click', () => go(at + Number(b.dataset.by)));
+  play.addEventListener('click', () => { playing = !playing; since = performance.now(); say(); });
+  addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); });
+  // It waits while someone is looking at a card
+  const list = root.querySelector('ul')!;
+  list.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') over = true; });
+  list.addEventListener('pointerleave', () => { over = false; since = performance.now(); });
+  let from: number | null = null;
+  list.addEventListener('touchstart', (e) => { from = e.touches[0]!.clientX; }, { passive: true });
+  list.addEventListener('touchend', (e) => {
+    const by = from === null ? 0 : e.changedTouches[0]!.clientX - from;
+    from = null;
+    if (Math.abs(by) > 40) go(at - Math.sign(by));
+  });
+  setInterval(() => { if (playing && !over && from === null && !document.hidden && performance.now() - since > STAY) go(at + 1); }, 250);
+
+  root.dataset.on = ''; steps.hidden = false;
+  say(); lay();
+  // The first layout is simply there, and only changes after it move
+  root.offsetWidth; root.dataset.ready = '';
+  new ResizeObserver(lay).observe(root);
+</script>
