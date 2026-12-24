@@ -8,6 +8,7 @@ export interface Block { left: number; top: number; right: number; bottom: numbe
 interface Word {
   letters: { char: string; font: string; x: number }[];
   link: HTMLElement | null; width: number; joined: boolean; // joined: no space before it, like a comma after a link
+  lead: number | null; // set on the first word of a paragraph: the space above it
   homeX: number; homeY: number; x: number; y: number; toX: number; toY: number; atX: number; atY: number;
 }
 
@@ -30,9 +31,11 @@ export function createWriting(source: HTMLElement) {
 
   /** Puts the words into lines, going around the blocks. Returns false if they do not all fit. */
   function fill(blocks: Block[], wide: number, floor: number) {
-    let next = 0;
+    let next = 0, begun = 0;
     for (let y = top; next < words.length; y += line) {
+      if (next > begun && words[next]!.lead) { y += words[next]!.lead!; begun = next; }
       if (blocks.length && y + line > floor) return false;
+      const first = next, ended = () => next > first && words[next]?.lead != null;
       const gaps: [number, number][] = [];
       let from = left;
       for (const b of blocks.filter((b) => b.top < y + line - 4 && b.bottom > y + 4).sort((a, b) => a.left - b.left)) {
@@ -42,7 +45,7 @@ export function createWriting(source: HTMLElement) {
       if (left + wide - from >= NARROW || !gaps.length && !blocks.length) gaps.push([from, left + wide]);
       for (const [a, b] of gaps) {
         let x = a;
-        while (next < words.length) {
+        while (next < words.length && !ended()) {
           // A word goes together with whatever is joined to it
           let end = next + 1, length = words[next]!.width;
           while (end < words.length && words[end]!.joined) length += words[end++]!.width;
@@ -68,12 +71,12 @@ export function createWriting(source: HTMLElement) {
       for (const a of source.querySelectorAll('a')) a.style.transform = '';
       const before = words, range = document.createRange(), walk = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
       words = [];
-      let spaced = true, inside: Element | null = null;
+      let spaced = true, inside: Element | null = null, lead: number | null = null;
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
         const s = getComputedStyle(node.parentElement!), text = node.textContent!, link = node.parentElement!.closest('a');
         day.c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
         const font = day.c.font, parent = node.parentElement!.closest('h1, p');
-        if (parent !== inside) { spaced = true; inside = parent; }
+        if (parent !== inside) { if (parent) lead = parseFloat(getComputedStyle(parent).marginTop); spaced = true; inside = parent; }
         space = day.c.measureText(' ').width;
         for (const part of text.matchAll(/\s+|\S+/g)) {
           if (!part[0].trim()) { spaced = true; continue; }
@@ -86,8 +89,8 @@ export function createWriting(source: HTMLElement) {
             letters.push({ char: part[0][i]!, font, x: r.left - start }); end = r.right;
           }
           const x = start - origin.left; y -= origin.top;
-          words.push({ letters, link, width: end - start, joined: !spaced, homeX: x, homeY: y, x, y, toX: x, toY: y, atX: 0, atY: 0 });
-          spaced = false;
+          words.push({ letters, link, width: end - start, joined: !spaced, lead, homeX: x, homeY: y, x, y, toX: x, toY: y, atX: 0, atY: 0 });
+          spaced = false; lead = null;
         }
       }
       // The first line starts where the page puts it

@@ -1,9 +1,12 @@
 ---
 // A small card that says where a link goes, shown on hover or keyboard focus. A click still follows the link.
 ---
-<div id="link-card" role="tooltip" class="pointer-events-none absolute top-0 left-0 z-10 w-64 rounded-xl bg-white p-4 text-[14px] leading-snug text-[#14212b] opacity-0 transition-opacity duration-150 in-data-[theme=dark]:bg-[#13233a] in-data-[theme=dark]:text-[#e6f4fb]">
-  <p class="flex items-center gap-2.5"><span data-mark aria-hidden="true" class="grid size-9 shrink-0 place-items-center rounded-lg bg-[#1c7f9f] text-white"></span><span class="min-w-0"><span data-name class="block font-medium"></span><span data-site class="block truncate text-[12px] text-[#4a606d] in-data-[theme=dark]:text-[#9dbccd]"></span></span></p>
-  <p data-about class="mt-2.5"></p>
+<div id="link-card" role="tooltip" class="pointer-events-none absolute top-0 left-0 z-10 w-80 max-w-[calc(100%-1.5rem)] rounded-xl bg-white text-[15px] leading-snug text-[#14212b] opacity-0 transition-opacity duration-150 in-data-[theme=dark]:bg-[#13233a] in-data-[theme=dark]:text-[#e6f4fb] [&_.soft]:text-[#4a606d] in-data-[theme=dark]:[&_.soft]:text-[#9dbccd]">
+  <div class="p-4">
+    <p class="flex items-center gap-2.5"><span data-mark aria-hidden="true" class="shrink-0 text-[#1c7f9f] in-data-[theme=dark]:text-[#7fdcff]"></span><span data-name class="font-medium"></span><span data-side class="soft ml-auto text-[14px]"></span></p>
+    <p data-about class="mt-2"></p>
+  </div>
+  <p class="soft flex justify-between border-t border-[#dfe7ea] px-4 py-2.5 text-[14px] in-data-[theme=dark]:border-[#26405c]"><span>open <span data-site></span></span><span aria-hidden="true">↗</span></p>
 </div>
 <script>
   const card = document.querySelector<HTMLElement>('#link-card')!, frame = card.parentElement!;
@@ -20,12 +23,12 @@
   function show(link: HTMLElement) {
     if (open !== link) hide();
     open = link;
-    const { name = '', site = '', about = '' } = link.dataset;
-    part('name').textContent = name; part('site').textContent = site; part('about').textContent = about;
+    const { name = '', side = '', site = '', about = '' } = link.dataset;
+    part('name').textContent = name; part('side').textContent = side; part('site').textContent = site; part('about').textContent = about;
     part('mark').innerHTML = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${marks[name] ?? ''}</svg>`;
     link.setAttribute('aria-describedby', card.id);
     const at = from = link.getBoundingClientRect(), box = frame.getBoundingClientRect();
-    const x = at.left - box.left + at.width / 2 - card.offsetWidth / 2;
+    const x = at.left - box.left;
     card.style.left = `${Math.max(12, Math.min(box.width - card.offsetWidth - 12, x))}px`;
     card.style.top = `${at.top - box.top - card.offsetHeight - 10}px`;
     card.style.opacity = '1';
