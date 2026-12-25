@@ -2,16 +2,22 @@
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import { talks } from '../data/talks';
+const near = (i: number, by: number) => talks[(i + by + talks.length) % talks.length]!;
 ---
 <Base title="Talks by Chaitanya Liz" description="Talks, sessions and workshops by Chaitanya Liz on Git, the command line, React and cybersecurity.">
   <h1 class="sr-only">Talks</h1>
   <section id="talks" aria-label="Talks, one at a time" class="flex flex-1 flex-col justify-center overflow-hidden pt-24 pb-8">
-    <!-- Without scripts this is a plain row to scroll. With them, one card is large and the rest wait beside it. -->
+    <!-- Without scripts this is a plain row to scroll. With them, one poster is large, its neighbours are small, and the three fade together. -->
     <ul class="flex gap-5 overflow-x-auto px-5">
       {talks.map((talk, i) => (
         <li class="w-64 shrink-0">
-          <Image src={talk.image} alt={`Poster for ${talk.title}`} widths={[320, 520, 900]} sizes="(min-width: 640px) 520px, 80vw" loading={i < 4 || i > talks.length - 4 ? 'eager' : 'lazy'} draggable="false" class="h-80 w-full object-contain" />
-          <div data-words class="mt-4 text-center"><h2 class="font-semibold">{talk.title}</h2><p class="mt-1 text-[15px] text-soft">{[talk.host, talk.date].filter(Boolean).join(', ')}</p></div>
+          <div data-stage>
+            <span data-print><Image src={talk.image} alt={`Poster for ${talk.title}`} widths={[320, 520, 900]} sizes="(min-width: 640px) 520px, 80vw" loading={i ? 'lazy' : 'eager'} draggable="false" /></span>
+            {[-1, 1].map((by) => (
+              <span data-print data-side={by} hidden aria-hidden="true"><Image src={near(i, by).image} alt="" widths={[160, 320]} sizes="160px" loading="lazy" draggable="false" /></span>
+            ))}
+          </div>
+          <div data-words class="mt-5 text-center"><h2 class="font-semibold">{talk.title}</h2><p class="mt-1 text-[15px] text-soft">{[talk.host, talk.date].filter(Boolean).join(', ')}</p></div>
         </li>
       ))}
     </ul>
@@ -23,62 +29,62 @@ import { talks } from '../data/talks';
   </section>
 </Base>
 <style>
-  #talks[data-on] {
-    --tall: min(58svh, 34rem); --wide: min(62vw, calc(var(--tall) * .95));
-    & ul { position: relative; display: block; height: calc(var(--tall) + 6rem); overflow: visible; padding: 0; }
-    & li { position: absolute; left: calc(50% - var(--wide) / 2); top: 0; width: var(--wide); cursor: pointer; }
-    &[data-ready] li { transition: transform .7s cubic-bezier(.22, 1, .36, 1), opacity .5s; }
-    & li[data-large] { cursor: default; }
-    & li :global(img) { height: var(--tall); }
-    & [data-words] { opacity: 0; width: 88vw; max-width: 34rem; position: relative; left: 50%; translate: -50%; }
-    &[data-ready] [data-words] { transition: opacity .3s; }
-    & [data-large] [data-words] { opacity: 1; }
+  [data-print] {
+    position: relative; display: block; width: fit-content; overflow: hidden; border-radius: .75rem;
+    & :global(img) { display: block; width: auto; height: auto; max-width: 100%; max-height: 20rem; }
   }
-  @media (prefers-reduced-motion: reduce) { #talks[data-ready] li, #talks[data-ready] [data-words] { transition: none; } }
+  [data-print][hidden] { display: none; }
+  #talks[data-on] {
+    --tall: min(56svh, 32rem); --wide: min(62vw, calc(var(--tall) * .95));
+    & ul { position: relative; display: block; height: calc(var(--tall) + 6.25rem); overflow: visible; padding: 0; }
+    & li { position: absolute; inset: 0; width: auto; opacity: 0; pointer-events: none; transition: opacity .9s ease-in-out; }
+    & li[data-large] { opacity: 1; pointer-events: auto; }
+    & li[data-far] { display: none; }
+    & [data-stage] { position: relative; display: grid; place-items: center; height: var(--tall); }
+    & [data-stage] :global(img) { max-width: var(--wide); max-height: var(--tall); }
+    & [data-side] { position: absolute; top: 50%; cursor: pointer; opacity: .5; }
+    & [data-side] :global(img) { max-width: calc(var(--wide) * .36); max-height: calc(var(--tall) * .36); }
+    & [data-side="-1"] { right: calc(50% + var(--wide) / 2 + 1.5rem); translate: 0 -50%; }
+    & [data-side="1"] { left: calc(50% + var(--wide) / 2 + 1.5rem); translate: 0 -50%; }
+    & [data-words] { padding-inline: 1.25rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { #talks[data-on] li { transition: none; } }
 </style>
 <script>
-  const root = document.querySelector<HTMLElement>('#talks')!, cards = [...root.querySelectorAll('li')];
+  const root = document.querySelector<HTMLElement>('#talks')!, list = root.querySelector('ul')!, cards = [...root.querySelectorAll('li')];
   const steps = root.querySelector<HTMLElement>('[data-steps]')!, count = steps.querySelector('span')!;
-  const n = cards.length, SMALL = 0.36, STAY = 3500;
+  const n = cards.length, STAY = 6000;
   const playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let at = 0, over = false, since = performance.now();
 
-  function lay() {
+  function show() {
     count.textContent = `${at + 1} / ${n}`;
-    const wide = cards[0]!.offsetWidth, step = wide * SMALL + 14;
     cards.forEach((card, i) => {
-      // How far this card is from the large one, the short way round the loop
-      const d = ((i - at + n + Math.floor(n / 2)) % n) - Math.floor(n / 2), side = Math.sign(d), far = Math.abs(d);
-      const tall = card.querySelector('img')!.offsetHeight;
-      card.style.transformOrigin = `50% ${tall / 2}px`;
-      card.style.transform = d ? `translateX(${side * (wide / 2 + step / 2 + 14 + (far - 1) * step)}px) scale(${SMALL})` : 'none';
-      card.style.opacity = d ? (far > 5 ? '0' : '.55') : '1';
-      card.style.visibility = far > 6 ? 'hidden' : 'visible';
-      card.toggleAttribute('data-large', !d);
-      card.setAttribute('aria-hidden', String(!!d));
+      const far = Math.min((i - at + n) % n, (at - i + n) % n);
+      card.toggleAttribute('data-large', !far);
+      // The ones on either side are ready and waiting, the rest aren't loaded yet
+      card.toggleAttribute('data-far', far > 1);
+      card.setAttribute('aria-hidden', String(!!far));
     });
   }
-  function go(to: number) { at = (to + n) % n; since = performance.now(); lay(); }
+  function go(by: number) { at = (at + by + n) % n; since = performance.now(); show(); }
 
-  cards.forEach((card, i) => card.addEventListener('click', () => { if (i !== at) go(i); }));
-  for (const b of steps.querySelectorAll<HTMLElement>('[data-by]')) b.addEventListener('click', () => go(at + Number(b.dataset.by)));
-  addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); });
-  // It waits while someone points at a card or uses the arrows from the keyboard
-  const list = root.querySelector('ul')!;
+  for (const b of root.querySelectorAll<HTMLElement>('[data-by]')) b.addEventListener('click', () => go(Number(b.dataset.by)));
+  for (const s of root.querySelectorAll<HTMLElement>('[data-side]')) { s.hidden = false; s.addEventListener('click', () => go(Number(s.dataset.side))); }
+  addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); });
+  // It waits while someone points at a poster or uses the arrows from the keyboard
   list.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') over = true; });
   list.addEventListener('pointerleave', () => { over = false; since = performance.now(); });
   let from: number | null = null;
   list.addEventListener('touchstart', (e) => { from = e.touches[0]!.clientX; }, { passive: true });
+  list.addEventListener('touchcancel', () => { from = null; });
   list.addEventListener('touchend', (e) => {
     const by = from === null ? 0 : e.changedTouches[0]!.clientX - from;
     from = null;
-    if (Math.abs(by) > 40) go(at - Math.sign(by));
+    if (Math.abs(by) > 40) go(-Math.sign(by));
   });
-  setInterval(() => { if (playing && !over && !root.querySelector(':focus-visible') && from === null && !document.hidden && performance.now() - since > STAY) go(at + 1); }, 250);
+  setInterval(() => { if (playing && !over && !root.querySelector(':focus-visible') && from === null && !document.hidden && performance.now() - since > STAY) go(1); }, 250);
 
   root.dataset.on = ''; steps.hidden = false;
-  lay();
-  // The first layout is simply there, and only changes after it move
-  root.offsetWidth; root.dataset.ready = '';
-  new ResizeObserver(lay).observe(root);
+  show();
 </script>

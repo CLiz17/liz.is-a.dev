@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Open Sans Variable", system-ui, sans-serif;
+  --font-sans: "Nunito Variable", system-ui, sans-serif;
   --color-ground: var(--ground);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
