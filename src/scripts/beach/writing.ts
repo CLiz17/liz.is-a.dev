@@ -1,7 +1,7 @@
 // Words pressed into the sand for good. The page's own text says what they are and where they go,
 // and nothing on the beach moves them. Castles stand behind them.
 
-const PAD = 12, SOFT = 0.78; // PAD: room around a word for its glow. SOFT: how strong the quieter lines are
+const PAD = 12, SOFT = 0.86; // PAD: room around a word for its glow. SOFT: how strong the quieter lines are
 const sheet = () => { const canvas = document.createElement('canvas'); return { canvas, c: canvas.getContext('2d')! }; };
 
 interface Word {
@@ -78,17 +78,22 @@ export function createWriting(source: HTMLElement) {
         }
         c.shadowBlur = 0;
       };
-      // An imprint: light on the lower lip, shade under the upper one, and a flat floor between
-      // A glow the colour of sand keeps them readable over a castle's dark door
-      for (let i = 0; i < 3; i++) write(day, '#fff8e6', 0.9, 5, '#f1dcab');
-      write(day, '#3a200e', 0);
-      write(day, '#4a2a12', 0.4);
+      // By day a groove cut into the sand: dark under its upper edge, with a paler floor and loose grains in it
+      const tile = grains(ratio), { c } = day;
+      const loosen = (on: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
+        on.setTransform(1, 0, 0, 1, 0, 0); on.globalCompositeOperation = 'destination-out';
+        on.fillStyle = on.createPattern(tile, 'repeat')!; on.fillRect(0, 0, canvas.width, canvas.height);
+      };
+      write(day, '#4f2f16', 0);
+      c.globalCompositeOperation = 'source-atop'; write(day, '#80542d', 1);
+      c.globalAlpha = 0.6; loosen(c, day.canvas); c.globalAlpha = 1;
+      // Behind it, the lit lip along the lower edge, and a little pale sand to stand clear of a castle's door
+      c.globalCompositeOperation = 'destination-over'; write(day, '#fff4d6', 1.3); write(day, '#f6dfb0', 0.6, 4, '#f3dcaa');
+      c.globalCompositeOperation = 'source-over';
       write(dark, '#0a0d1c', -0.7); write(dark, '#a5ecff', 0, 6, '#0aa5e6');
       write(foam, '#ffffff', 0, 5, '#05384f'); write(foam, '#ffffff', 0);
-      const tile = grains(ratio);
-      for (const [s, colour] of [[day, '#3f2310'], [dark, '#a5ecff'], [foam, '#ffffff']] as const) {
-        s.c.setTransform(1, 0, 0, 1, 0, 0); s.c.globalCompositeOperation = 'destination-out';
-        s.c.fillStyle = s.c.createPattern(tile, 'repeat')!; s.c.fillRect(0, 0, s.canvas.width, s.canvas.height);
+      for (const [s, colour] of [[dark, '#a5ecff'], [foam, '#ffffff']] as const) {
+        loosen(s.c, s.canvas);
         // Letters this small would lose whole strokes to the grain, so part of it is filled back in
         s.c.globalCompositeOperation = 'source-over'; s.c.globalAlpha = 0.45; write(s, colour, 0); s.c.globalAlpha = 1;
       }
