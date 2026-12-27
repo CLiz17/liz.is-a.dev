@@ -6,7 +6,8 @@ import '../styles/global.css';
 interface Props { title: string; description: string; scene?: string }
 const { title, description, scene } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site);
-const nav = [['/', 'home'], ['/projects/', 'projects'], ['/talks/', 'talks']];
+// Only home is public for now, so the menu stays hidden until there is a second page. See the README.
+const nav = [['/', 'home']];
 const here = Astro.url.pathname.replace(/\/?$/, '/');
 const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(href));
 ---
@@ -30,20 +31,21 @@ const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(
       try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch {}
     </script>
   </head>
-  <body class="flex min-h-svh flex-col">
+  <body class="relative flex min-h-svh flex-col">
     {!scene && <div class="backdrop" aria-hidden="true"><i></i><i></i></div>}
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-ink focus:p-3 focus:text-ground">Skip to content</a>
-    <header class="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-4 pt-5 text-[14px] sm:gap-8">
-      <nav aria-label="Main" class="flex gap-4 sm:gap-8">
+    <header class="absolute inset-x-0 top-0 z-20 flex justify-center pt-5 text-[14px]">
+      {nav.length > 1 && <nav aria-label="Main" class="flex gap-4 sm:gap-8">
         {nav.map(([href, label]) => (
           <a href={href} aria-current={isHere(href) ? 'page' : undefined} class="py-3 text-soft transition-colors hover:text-ink aria-[current=page]:text-ink">{label}</a>
         ))}
-      </nav>
-      <button id="theme" type="button" aria-label="Switch between light and dark" class="grid size-11 cursor-pointer place-items-center text-soft transition-colors hover:text-ink">
+      </nav>}
+      <button id="theme" type="button" aria-label="Switch between light and dark" class="absolute top-3 right-2 sm:top-5 sm:right-5 grid size-11 cursor-pointer place-items-center text-soft transition-colors hover:text-ink">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.5" /><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" /></svg>
       </button>
     </header>
     <main id="main" class="flex flex-1 flex-col"><slot /></main>
+    <footer class:list={["py-3 text-center text-[13px] leading-none", scene ? "on-sand pointer-events-none absolute inset-x-0 bottom-0 font-semibold" : "text-soft"]}>© 2027 Liz</footer>
     <script>
       document.querySelector('#theme')!.addEventListener('click', () => {
         const root = document.documentElement;

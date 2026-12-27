@@ -11,7 +11,7 @@ uniform float scale;    // canvas pixels per CSS pixel
 uniform float time, night, horizon, shore, tide, wet;
 uniform vec2 sun;       // fraction of the width and height
 uniform vec4 drops[10]; // x, y, age, strength
-uniform sampler2D field; // the sand: height, slope across, slope down, freshly moved
+uniform sampler2D field; // the sand: height, slope across, slope down, and freshly moved (to .2), damp (above that)
 uniform float fieldTop, peak;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -145,6 +145,7 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   wetCol = mix(wetCol, deeper, (1. - smoothstep(.035, .075, stroke)) * broken * .35);
   wetCol = mix(wetCol, deeper, smoothstep(.12, .16, -facing) * .7);
   wetCol = mix(wetCol, mid, smoothstep(.12, .16, facing) * .6);
+  damp = max(damp, smoothstep(.34, .42, dug.w + (noise(q / 11.) - .5) * .16) * mix(.45, 1., smoothstep(.3, .8, dug.w)));
   float film = 1. - smoothstep(-.0015, .0015, v - line - .012 - (noise(vec2(u * 7., time * .12)) - .5) * .016);
   wetCol = mix(wetCol, mix(vec3(.74, .80, .74), vec3(.03, .17, .27), night), film * mix(.55, .8, night));
   col = mix(col, wetCol, damp);
@@ -152,7 +153,7 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   // Plankton left on the wet sand, and stirred up wherever the sand is moved: a soft bloom, never dots
   float bloom = smoothstep(.42, .78, fbm(vec2(u * 5. + time * .03, v * 17. - time * .05)));
   col += vec3(.01, .11, .17) * bloom * night * damp * exp(-max(v - line, 0.) * 9.);
-  col += vec3(.01, .15, .22) * dug.w * dug.w * night * smoothstep(.15, .85, noise(q / 11. + time * .15)) * .6;
+  col += vec3(.01, .15, .22) * min(1., dug.w * 5.) * (1. - .75 * smoothstep(.2, .3, dug.w)) * night * smoothstep(.15, .85, noise(q / 11. + time * .15)) * .6;
   col += vec3(.02, .20, .32) * exp(-max(v - line, 0.) * 15.) * night * .40;
   return col;
 }

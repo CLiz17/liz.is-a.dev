@@ -3,8 +3,13 @@
 
 /** Positions are fractions of the beach, so a castle keeps its place when the window changes size. */
 export const KINDS = ['keep', 'spires', 'fort', 'drip'] as const;
-export interface Castle { u: number; v: number; stage: number; kind: (typeof KINDS)[number] }
+export interface Castle { u: number; v: number; stage: number; kind: (typeof KINDS)[number]; worn?: boolean }
 export const TALLEST = 4;
+
+/** What the mould can turn out, with how tall each is. */
+export const MOULDS = ['block', 'round', 'cone', 'gate', 'dome', 'star'] as const;
+export type Shape = (typeof MOULDS)[number];
+export const TALL = { block: 40, round: 42, cone: 54, gate: 50, dome: 30, star: 15 } as const;
 
 export interface Ground { width: number; top: number; bottom: number; unit: number }
 /** How a castle looks right now: `grow` per stage (0 to 1), and `sink` as the tide takes it. */
@@ -40,7 +45,7 @@ function makeGrain(c: CanvasRenderingContext2D) {
 export function createPainter(c: CanvasRenderingContext2D) {
   const grain = makeGrain(c);
   let night = 0, time = 0;
-  let dark: Rgb, mid: Rgb, light: Rgb;
+  let dark: Rgb, mid: Rgb, light: Rgb, smooth = false;
 
   function setLight(n: number, t: number) {
     night = n; time = t;
@@ -57,7 +62,7 @@ export function createPainter(c: CanvasRenderingContext2D) {
   };
   const across = (x0: number, x1: number) => bands(x0, x1, dark, mid, light);
   /** Fills the current path with colour, then with grain. */
-  const sand = (fill: string | CanvasGradient) => { c.fillStyle = fill; c.fill(); c.save(); c.globalAlpha *= 1 - night * 0.6; c.fillStyle = grain; c.fill(); c.restore(); };
+  const sand = (fill: string | CanvasGradient) => { c.fillStyle = fill; c.fill(); if (smooth) return; c.save(); c.globalAlpha *= 1 - night * 0.6; c.fillStyle = grain; c.fill(); c.restore(); };
   const shade = (a: number) => `rgb(${night > 0.5 ? '5 7 20' : '150 96 58'} / ${a})`;
 
   /** One flat shape on the ground, falling to the left. */
@@ -79,7 +84,7 @@ export function createPainter(c: CanvasRenderingContext2D) {
     sand(across(x - w / 2, x + w / 2));
     c.beginPath(); c.ellipse(x, y - h, top / 2, lid, 0, 0, 7); sand(css(mix(mid, light, 0.6)));
     // Four blocks round the front of the rim
-    for (let i = 0; i < 4; i++) {
+    if (notch > 0) for (let i = 0; i < 4; i++) {
       const a = Math.PI * (0.94 - i * 0.293), bx = x + Math.cos(a) * top * 0.43, by = y - h + Math.sin(a) * lid * 0.8, bw = top * 0.17;
       c.beginPath(); c.roundRect(bx - bw / 2, by - notch, bw, notch + 2, [notch * 0.3, notch * 0.3, 0, 0]);
       sand(css(mix(mid, i > 1 ? light : dark, i > 1 ? 0.55 : 0.25)));
@@ -94,7 +99,7 @@ export function createPainter(c: CanvasRenderingContext2D) {
     sand(across(x - w / 2, x + w / 2));
     c.beginPath(); c.moveTo(x - top / 2, y - h); c.lineTo(x - top * 0.42, y - h - lid); c.lineTo(x + top * 0.42, y - h - lid); c.lineTo(x + top / 2, y - h); c.closePath();
     sand(css(mix(mid, light, 0.6)));
-    for (let i = 0; i < 4; i++) {
+    if (notch > 0) for (let i = 0; i < 4; i++) {
       const bw = top * 0.17, bx = x - top / 2 + i * ((top - bw) / 3);
       c.beginPath(); c.roundRect(bx, y - h - notch, bw, notch + 2, [notch * 0.25, notch * 0.25, 0, 0]);
       sand(css(mix(mid, i > 1 ? light : dark, i > 1 ? 0.55 : 0.25)));
@@ -185,30 +190,39 @@ export function createPainter(c: CanvasRenderingContext2D) {
     c.fillStyle = css(mix([244, 116, 112], [214, 104, 128], night)); c.fill();
   }
 
-  /** The sand in your hand, a lumpy ball that turns as it rolls. */
-  function ball(x: number, y: number, r: number, turn: number, up = 0) {
-    shadow(x - r * 0.25, y + r * 0.1, r * (1.25 - Math.min(0.5, up / 300)), r * 0.42, 0.45 / (1 + up / 90));
-    const cy = y - up - r * 0.72;
-    c.save(); c.translate(x, cy);
-    c.beginPath();
-    for (let i = 0; i <= 28; i++) {
-      const a = (i / 28) * Math.PI * 2, w = a + turn;
-      const k = r * (1 + 0.045 * Math.sin(w * 3 + 1) + 0.03 * Math.sin(w * 5) + 0.02 * Math.sin(w * 9 + 2));
-      c.lineTo(Math.cos(a) * k, Math.sin(a) * k * 0.95);
+  /** A big striped umbrella. `lean` tips it as it is carried. */
+  function umbrella(x: number, y: number, s: number, lean: number, held: boolean) {
+    const tall = 270 * s, wide = 165 * s, deep = 78 * s, rim = -tall + deep;
+    const red = mix([244, 116, 112], [140, 62, 92], night), cream = mix([255, 243, 214], [134, 146, 184], night);
+    const wood = mix([240, 220, 184], [120, 132, 168], night), woodDeep = mix([206, 174, 128], [82, 92, 128], night);
+    c.save(); c.translate(x, y); c.rotate(0.05 + lean);
+    c.fillStyle = css(wood); c.fillRect(-3.4 * s, -tall, 6.8 * s, tall);
+    c.fillStyle = css(woodDeep); c.fillRect(-3.4 * s, -tall, 2.6 * s, tall);
+    // The edge hangs in shallow curves between the ribs, and stirs in the wind
+    const ribs = 7, at = (i: number) => { const a = (i / ribs - 0.5) * Math.PI; return [Math.sin(a) * wide, rim + Math.cos(a) * 13 * s] as const; };
+    const breeze = Math.sin(time * 1.7) * 1.5 * s;
+    for (let i = 0; i < ribs; i++) {
+      const [x0, y0] = at(i), [x1, y1] = at(i + 1), base = i % 2 ? cream : red;
+      c.beginPath(); c.moveTo(0, -tall);
+      c.bezierCurveTo(x0 * 0.55, -tall, x0, y0 - deep * 0.6, x0, y0);
+      c.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 13 * s + breeze * (i % 2 ? 1 : -1), x1, y1);
+      c.bezierCurveTo(x1, y1 - deep * 0.6, x1 * 0.55, -tall, 0, -tall);
+      c.closePath();
+      c.fillStyle = css(i < 2 ? mix(base, dark, 0.45) : i > 3 && i < 6 ? mix(base, [255, 255, 255], 0.16 * (1 - night * 0.6)) : base); c.fill();
     }
-    c.closePath();
-    c.fillStyle = css(dark); c.fill();
-    c.save(); c.clip();
-    c.fillStyle = css(mid); c.beginPath(); c.arc(r * 0.24, -r * 0.2, r * 0.98, 0, 7); c.fill();
-    c.fillStyle = css(light); c.beginPath(); c.arc(r * 0.62, -r * 0.55, r * 0.72, 0, 7); c.fill();
+    c.beginPath(); c.arc(0, -tall - 3 * s, 5 * s, 0, 7); c.fillStyle = css(wood); c.fill();
     c.restore();
-    c.beginPath(); c.arc(0, 0, r * 0.96, 0, 7); c.globalAlpha *= 1 - night * 0.6;
-    c.rotate(turn); c.fillStyle = grain; c.fill();
-    c.restore();
+    if (!held) {
+      c.beginPath(); c.moveTo(x - 24 * s, y + 4 * s);
+      c.quadraticCurveTo(x - 12 * s, y - 9 * s, x, y - 8 * s); c.quadraticCurveTo(x + 14 * s, y - 9 * s, x + 24 * s, y + 4 * s);
+      c.quadraticCurveTo(x, y + 9 * s, x - 24 * s, y + 4 * s); sand(bands(x - 24 * s, x + 24 * s, dark, mid, light));
+    }
   }
+  /** The shade an umbrella throws, which lies under everything else. */
+  const shadeOf = (x: number, y: number, s: number) => shadow(x - 78 * s, y + 8 * s, 150 * s, 30 * s, 0.3 - night * 0.05);
 
-  /** `full` is how much sand it carries, 0 to 1. Over a castle it casts no shadow on the ground. */
-  function bucket(x: number, y: number, s: number, full: number, up = 0, tip = 0, over = false) {
+  /** `full` is how much sand it carries, 0 to 1, and `water` how much water. Over a castle it casts no shadow on the ground. */
+  function bucket(x: number, y: number, s: number, full: number, up = 0, tip = 0, over = false, water = 0) {
     if (!over) shadow(x - 9 * s, y + 1 * s, 27 * s, 6.5 * s, 0.38);
     c.save(); c.translate(x, y - up - 20 * s); c.rotate(tip); c.translate(0, 20 * s);
     const body = mix([244, 116, 112], [140, 62, 92], night), deep = mix([214, 82, 90], [92, 40, 72], night);
@@ -230,7 +244,10 @@ export function createPainter(c: CanvasRenderingContext2D) {
     c.restore();
     c.beginPath(); c.ellipse(0, -37 * s, 21.5 * s, 6 * s, 0, 0, 7); c.fillStyle = css(lit); c.fill();
     c.beginPath(); c.ellipse(0, -36.6 * s, 17.8 * s, 4.1 * s, 0, 0, 7); c.fillStyle = css(inside); c.fill();
-    if (full > 0.04) {
+    if (water > 0.04) {
+      c.beginPath(); c.ellipse(0, -36.4 * s, (11 + 6 * water) * s, (2.4 + 1.4 * water) * s, 0, 0, 7); c.fillStyle = css(mix([92, 204, 208], [26, 116, 156], night)); c.fill();
+      c.beginPath(); c.ellipse(4 * s, -37.2 * s, 6 * s, 1 * s, 0, 0, 7); c.fillStyle = css(mix([226, 250, 244], [120, 220, 235], night)); c.fill();
+    } else if (full > 0.04) {
       // The sand climbs up inside, and heaps over the rim when the bucket is full
       const wide = (11 + 6.6 * Math.min(1, full * 1.6)) * s, heap = Math.max(0, full - 0.45) * 16 * s;
       c.beginPath(); c.ellipse(0, -36.4 * s, wide, 3.9 * s, 0, 0, Math.PI); c.ellipse(0, -36.4 * s, wide, 3.2 * s + heap, 0, Math.PI, 0); c.closePath();
@@ -263,10 +280,76 @@ export function createPainter(c: CanvasRenderingContext2D) {
     }
   }
 
-  /** Loose grains in the air. */
+  /** Draws something with its top broken off, `h` above its foot. */
+  function worn(x: number, y: number, h: number, w: number, draw: () => void) {
+    c.save(); c.beginPath(); c.moveTo(x - w, y + w);
+    [0.05, -0.06, 0.1, -0.04, 0.16, 0.02, -0.1, 0.06, -0.02].forEach((d, i) => c.lineTo(x + w * (i / 8 - 0.5) * 1.15, y - h * (1 + d * 1.6)));
+    c.lineTo(x + w, y + w); c.closePath(); c.clip(); draw(); c.restore();
+  }
+
+  /** One shape of packed sand, `h` tall. */
+  function shape(kind: Shape, x: number, y: number, s: number) {
+    const w = 52 * s, h = TALL[kind] * s;
+    if (kind === 'block') block(x, y, w, h, 0);
+    else if (kind === 'round') drum(x, y, w, h, 0);
+    else if (kind === 'gate') { block(x, y, w * 1.15, h, 0); if (!smooth) door(x, y + 4 * s, 11 * s, 20 * s); }
+    else if (kind === 'cone') {
+      c.beginPath(); c.moveTo(x - 2.5 * s, y - h); c.quadraticCurveTo(x, y - h - 3 * s, x + 2.5 * s, y - h); c.lineTo(x + w * 0.52, y); c.ellipse(x, y, w * 0.52, w * 0.13, 0, 0, Math.PI); c.closePath();
+      sand(across(x - w / 2, x + w / 2));
+    } else if (kind === 'dome') {
+      c.beginPath(); c.moveTo(x + w * 0.52, y); c.ellipse(x, y, w * 0.52, w * 0.13, 0, 0, Math.PI); c.ellipse(x, y, w * 0.52, h, 0, Math.PI, 0); c.closePath();
+      sand(across(x - w / 2, x + w / 2));
+    } else {
+      // A star lying flat, drawn as a stack of outlines
+      const outline = (up: number) => { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = w * (i % 2 ? 0.31 : 0.68); c.lineTo(x + Math.cos(a) * r, y - 6 * s - up + Math.sin(a) * r * 0.5); } c.closePath(); };
+      const side = css(dark);
+      c.lineJoin = 'round';
+      for (let up = 0; up < h; up += 1.5) { outline(up); c.fillStyle = side; c.fill(); }
+      outline(h); sand(css(mix(mid, light, 0.6)));
+    }
+  }
+  /** The mould itself: the same shape in yellow, with sand showing round its foot as it fills. */
+  function mould(kind: Shape, x: number, y: number, s: number, full: number, held: boolean) {
+    shadow(x - 9 * s, y + (held ? 12 : 1) * s, 32 * s, 7 * s, held ? 0.22 : 0.38);
+    if (full > 0.04) { c.beginPath(); c.ellipse(x, y + 1 * s, (22 + 10 * full) * s, (4 + 5 * full) * s, 0, 0, 7); sand(bands(x - 32 * s, x + 32 * s, dark, mid, light)); }
+    const was = [dark, mid, light] as const;
+    dark = mix([226, 160, 62], [84, 72, 84], night); mid = mix([250, 200, 92], [122, 108, 112], night); light = mix([255, 226, 144], [164, 150, 146], night);
+    smooth = true; shape(kind, x, y, s); smooth = false;
+    [dark, mid, light] = was;
+  }
+
+  /** A striped mat, lying flat. */
+  function mat(x: number, y: number, s: number, held: boolean) {
+    const half = 74 * s, deep = 19 * s, slant = 13 * s;
+    const teal = mix([88, 186, 190], [44, 96, 126], night), cream = mix([255, 243, 214], [128, 140, 178], night);
+    if (held) shadow(x - 8 * s, y + 18 * s, half, deep, 0.25);
+    const strip = (a: number, b: number, up: number, tone: Rgb) => {
+      c.beginPath(); c.moveTo(x + a * half + slant, y - deep - up); c.lineTo(x + b * half + slant, y - deep - up); c.lineTo(x + b * half - slant, y + deep - up); c.lineTo(x + a * half - slant, y + deep - up); c.closePath();
+      c.fillStyle = css(tone); c.fill();
+    };
+    strip(-1.02, 1.02, -2.5 * s, mix(teal, [40, 60, 70], 0.4));
+    for (let i = 0; i < 9; i++) strip(-1 + (i * 2) / 9, -1 + ((i + 1) * 2) / 9 + 0.004, 0, i % 2 ? cream : teal);
+    c.strokeStyle = css(cream); c.lineWidth = 1.6 * s; c.lineCap = 'round'; c.beginPath();
+    for (const d of [-1, 1]) for (let i = 0; i <= 7; i++) { const k = i / 7, px = x + d * half + slant * (1 - 2 * k), py = y - deep + 2 * deep * k; c.moveTo(px, py); c.lineTo(px + d * 6 * s, py + 1 * s); }
+    c.stroke();
+  }
+
+  /** A rake, standing on its teeth. */
+  function rake(x: number, y: number, s: number, held: boolean) {
+    if (!held) shadow(x - 12 * s, y + 1 * s, 26 * s, 5 * s, 0.34);
+    c.save(); c.translate(x, y); c.rotate(held ? 0.12 : -0.1);
+    const body = mix([134, 116, 200], [92, 84, 150], night), deep = mix([102, 86, 168], [62, 58, 112], night), wood = mix([255, 243, 214], [150, 164, 200], night), woodDeep = mix([226, 200, 158], [104, 116, 154], night);
+    c.fillStyle = css(wood); c.fillRect(-2.6 * s, -66 * s, 5.2 * s, 56 * s); c.fillStyle = css(woodDeep); c.fillRect(-2.6 * s, -66 * s, 1.9 * s, 56 * s);
+    c.fillStyle = css(deep); for (let i = -2; i <= 2; i++) { c.beginPath(); c.roundRect(i * 9.5 * s - 1.8 * s, -10 * s, 3.6 * s, 12 * s, 1.6 * s); c.fill(); }
+    c.fillStyle = css(body); c.beginPath(); c.roundRect(-23 * s, -15 * s, 46 * s, 8 * s, 3.5 * s); c.fill();
+    c.beginPath(); c.roundRect(-4 * s, -72 * s, 8 * s, 12 * s, 3.5 * s); c.fill();
+    c.restore();
+  }
+
+  /** Loose grains in the air, and drops of water. */
   function grains(list: { x: number; y: number; up: number; size: number; tone: number }[]) {
-    const tones = [dark, mid, light].map((t) => css(t));
+    const tones = [dark, mid, light, mix([120, 206, 214], [70, 170, 205], night)].map((t) => css(t));
     for (const g of list) { c.fillStyle = tones[g.tone]!; c.fillRect(g.x, g.y - g.up, g.size, g.size); }
   }
-  return { setLight, castle, ball, bucket, spade, grains };
+  return { setLight, castle, worn, bucket, spade, umbrella, shadeOf, shape, mould, mat, rake, shadow, grains };
 }

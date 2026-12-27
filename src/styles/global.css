@@ -38,6 +38,13 @@
 :root[data-scene="beach"] { --soft: #c3cbdc; }
 :root[data-scene="beach"][data-theme="light"] { --soft: #2c4250; }
 
+/* The beach never scrolls, except on a screen too short to hold it, such as at very high zoom */
+@media (min-height: 20rem) { :root[data-scene="beach"], :root[data-scene="beach"] body { overflow: hidden; overscroll-behavior: none; } }
+
+/* The footer lies on the sand, in the same tones as the words there */
+.on-sand { color: #fff; transition: color .4s linear 1s; }
+[data-theme="light"] .on-sand { color: #3a2110; }
+
 /* Behind the other pages: a quiet sky running into sand. Day lies at the back, night fades in over it, sunset passes between. */
 .backdrop {
   position: fixed; inset: 0; z-index: -1;
@@ -69,5 +76,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
-  :root, .backdrop i:first-child { transition: none; }
+  :root, .on-sand, .backdrop i:first-child { transition: none; }
 }

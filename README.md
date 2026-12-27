@@ -11,4 +11,4 @@ Chaitanya Liz's portfolio. Built with Astro and Tailwind.
 
 **Choose the projects shown:** edit `shown` in `src/data/projects.ts`. A project with a GitHub link opens there; any other opens its own page.
 
-**Bring back the about page:** it is hidden for now. Rename `src/pages/_about.astro` to `about.astro` and add `['/about/', 'about']` to `nav` in `src/layouts/Base.astro`.
+**Bring back a hidden page:** projects, talks and about are hidden for now. In `src/pages`, take the underscore off `_projects`, `_talks.astro` or `_about.astro`, then add its entry to `nav` in `src/layouts/Base.astro`, for example `['/projects/', 'projects']`. The menu shows again once it has two entries.
