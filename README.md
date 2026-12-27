@@ -4,6 +4,7 @@ Chaitanya Liz's portfolio. Built with Astro and Tailwind.
 
 - `npm run dev` starts it locally
 - `npm run check`, `npm run build` and `npm run check:links` are what GitHub Actions runs on every push
+- Every push to `main` is published to GitHub Pages by `.github/workflows/publish.yml`. The site before this one is kept on the `old-site` branch
 
 **Add a project:** add an `.mdx` file to `src/content/projects`. `order` sets its place in the row. With `draft: true` it shows locally but isn't published.
 
