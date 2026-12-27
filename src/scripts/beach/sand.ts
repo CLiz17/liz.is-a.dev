@@ -1,6 +1,7 @@
-// The sand as a grid of heights. It can be dug, heaped and raked, and slides until it lies at rest.
+// The sand as a grid of heights. It can be dug and heaped, and slides until it lies at rest.
 
-const CELL = 4, LOW = -24, HIGH = 98;
+const CELL = 4, LOW = -24, HIGH = 98, DRY = 4; // seconds until poured water has dried
+const FULL = 21, STAYS = 40; // how high water stands in a trench, and the seconds until the deepest part is dry
 /** Neighbours to slide towards: across, down, and both diagonals, with how steep each may get. */
 const SLIDES = [[1, 0, 3.0], [0, 1, 4.8], [1, 1, 5.6], [-1, 1, 5.6]] as const;
 
@@ -12,6 +13,9 @@ export function createSand(width: number, top: number, bottom: number) {
   // How damp water has left it
   const damp = new Float32Array(cols * rows);
   let wet = false;
+  // Water standing in what has been dug, as its height above the lowest it can be, and how far it has still to run
+  const pool = new Float32Array(cols * rows);
+  let pools = false, flow: number[] = [], seen = new Set<number>(), left = 0;
   // Uneven grip, so heaps come out lumpy rather than as perfect cones
   const grip = Float32Array.from(high, () => 0.86 + Math.random() * 0.28);
   const bytes = new Uint8Array(cols * rows * 4);
@@ -40,6 +44,14 @@ export function createSand(width: number, top: number, bottom: number) {
       });
       if (got > 0) wake();
       return got;
+    },
+    /** Lets water run into a trench near a point, over at most `cells`. Returns false if nothing is dug there. */
+    flood(x: number, y: number, r: number, cells: number) {
+      let start = -1, near = Infinity;
+      each(x, y, r, (i) => { const d = Math.hypot((i % cols) * CELL - x, Math.floor(i / cols) * CELL + top - y); if (high[i]! < -4.5 && d < near) { near = d; start = i; } });
+      if (start < 0) return false;
+      flow = [start]; seen = new Set(flow); left = cells;
+      return true;
     },
     /** Pours sand on, in a mound. */
     pour(x: number, y: number, r: number, amount: number) {
@@ -75,6 +87,7 @@ export function createSand(width: number, top: number, bottom: number) {
       const end = Math.min(rows, Math.ceil((line - top) / CELL)) * cols;
       let any = false;
       if (wet) for (let i = 0; i < end; i++) damp[i]! *= 1 - amount;
+      if (pools) for (let i = 0; i < end; i++) if (pool[i]! > 0) { pool[i] = 0; changed = true; }
       for (let i = 0; i < end; i++) if (high[i] !== 0) { high[i] = Math.abs(high[i]!) < 0.2 ? 0 : high[i]! * (1 - amount); any = true; }
       if (any) changed = true;
     },
@@ -92,15 +105,31 @@ export function createSand(width: number, top: number, bottom: number) {
           }
         }
       }
+      // Water runs along the trench it was poured into, stands there for a while, then sinks away from the edges in
+      if (dt > 0 && flow.length) {
+        for (let n = Math.ceil(dt * 900); n > 0 && flow.length && left > 0; n--) {
+          const i = flow.shift()!, col = i % cols;
+          if (high[i]! > -4) continue;
+          pool[i] = FULL; left--; pools = true;
+          for (const b of [col > 0 ? i - 1 : -1, col < cols - 1 ? i + 1 : -1, i - cols, i + cols]) if (b >= 0 && b < pool.length && !seen.has(b)) { seen.add(b); flow.push(b); }
+        }
+        if (left <= 0) flow = [];
+      }
+      if (pools && dt > 0) {
+        pools = false; changed = true;
+        for (let i = 0; i < pool.length; i++) if (pool[i]! > 0) { pool[i] = Math.max(0, pool[i]! - (dt * FULL) / STAYS); pools = true; }
+      }
+      // Water dries up within a few seconds and leaves nothing behind
+      if (wet && dt > 0) {
+        wet = false;
+        for (let i = 0; i < damp.length; i++) if (damp[i]! > 0) { damp[i] = Math.max(0, damp[i]! - dt / DRY); wet = changed = true; }
+      }
       // Wind slowly fills the hollows, and fresh sand dries
       sinceHeal += dt;
       if (sinceHeal < 0.25) return;
       const fill = 1 - sinceHeal * 0.018, slow = 1 - sinceHeal * 0.004, dry = 1 - sinceHeal * 0.22;
       sinceHeal = 0;
-      const drier = (wet ? 1 : 0) * 0.25 / 40;
-      wet = false;
       for (let i = 0; i < high.length; i++) {
-        if (damp[i]! > 0) { damp[i] = Math.max(0, damp[i]! - drier); wet = changed = true; }
         if (high[i]! < 0) { high[i] = high[i]! > -0.15 ? 0 : high[i]! * (high[i]! > -3.5 ? fill : slow); changed = true; }
         if (fresh[i]! > 0) { fresh[i] = fresh[i]! < 0.02 ? 0 : fresh[i]! * dry; changed = true; }
       }
@@ -112,7 +141,10 @@ export function createSand(width: number, top: number, bottom: number) {
       let peak = 0;
       const slope = (v: number) => Math.max(0, Math.min(255, (v / 2.5 + 0.5) * 255));
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        const a = j * cols + i, h = Math.max(LOW, high[a]!);
+        const a = j * cols + i, level = LOW + pool[a]!, h = Math.max(LOW, high[a]!);
+        let near = 0; // how much of the ground around is under water, for a rounded edge
+        if (pools) for (let y = Math.max(0, j - 1); y <= Math.min(rows - 1, j + 1); y++) for (let x = Math.max(0, i - 1); x <= Math.min(cols - 1, i + 1); x++) { const b = y * cols + x; if (pool[b]! > 0 && high[b]! < LOW + pool[b]!) near += 1 / 9; }
+        if (near >= 0.5) { bytes[a * 4] = ((Math.max(h, level) - LOW) / 124) * 255 + 0.5; bytes[a * 4 + 1] = bytes[a * 4 + 2] = 128; bytes[a * 4 + 3] = 255 * (0.945 + (near - 0.5) * 0.11); continue; }
         if (h > peak) peak = h;
         const e = i < cols - 1 ? a + 1 : a, w = i > 0 ? a - 1 : a, n = j > 0 ? a - cols : a, f = j < rows - 1 ? a + cols : a;
         const across = high[e]! - high[w]!;
@@ -120,8 +152,8 @@ export function createSand(width: number, top: number, bottom: number) {
         bytes[a * 4] = ((h - LOW) / 124) * 255 + 0.5;
         bytes[a * 4 + 1] = slope(across / (2 * CELL)) + 0.5;
         bytes[a * 4 + 2] = slope(down / (2 * CELL)) + 0.5;
-        // One channel for both: freshly moved, then damp
-        bytes[a * 4 + 3] = 255 * (damp[a]! > 0 ? 0.2 + 0.8 * damp[a]! : fresh[a]! * 0.2);
+        // One channel for both: freshly moved, then damp, then standing water
+        bytes[a * 4 + 3] = 255 * Math.max(near * 1.49, damp[a]! > 0 ? 0.2 + 0.68 * damp[a]! : fresh[a]! * 0.2);
       }
       this.peak = peak;
       return bytes;

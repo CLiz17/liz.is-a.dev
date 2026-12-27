@@ -2,18 +2,21 @@
 import Base from '../layouts/Base.astro';
 import Beach from '../components/Beach.astro';
 import LinkCard from '../components/LinkCard.astro';
+import '@fontsource/instrument-serif/400.css';
+import '@fontsource/instrument-serif/400-italic.css';
+import '@fontsource-variable/geist-mono';
 ---
 <Base scene="beach" title="Chaitanya Liz" description="Chaitanya Liz is a DevOps engineer in Bengaluru, India, working on Azure, Terraform and CI/CD, with a background in electronics and machine learning.">
   <div class="view relative h-dvh min-h-80 overflow-hidden">
     <Beach />
     <!-- Real text and links. The beach draws them into the sand, and nothing there moves them. -->
-    <div data-writing class="pointer-events-none absolute font-bold [&_a]:pointer-events-auto [&_a]:inline-block">
-      <p class="italic">The sea never rushes, yet it shapes the shore.</p>
-      <div class="mt-3 [&>*]:inline">
-        <h1>Hola, Liz here.</h1>{' '}
-        <p>I build cloud infrastructure, AI automations and growth plans. Now, DevOps engineer @ <a href="https://www.accenture.com/" target="_blank" rel="noopener" data-site="accenture.com" data-name="Accenture" data-side="Aug 2024 to now" data-about="Cloud infrastructure and DevOps">Accenture</a> and freelance growth consultant. Before that, intern @ <a href="https://iitpkd.ac.in/" target="_blank" rel="noopener" data-site="iitpkd.ac.in" data-name="IIT Palakkad" data-side="Jun 2023 to May 2024" data-about="Deepfake detection and image processing hardware">IIT&nbsp;Palakkad</a> and <a href="https://www.iitg.ac.in/" target="_blank" rel="noopener" data-site="iitg.ac.in" data-name="IIT Guwahati" data-side="Dec 2022 to Mar 2023" data-about="Encryption hardware in Verilog">IIT&nbsp;Guwahati</a>, engineer @ <a href="https://cyberdome.kerala.gov.in/" target="_blank" rel="noopener" data-site="cyberdome.kerala.gov.in" data-name="Cyberdome" data-side="Jun 2020 to May 2024" data-about="Backend services for Kerala Police">Cyberdome</a>.</p>
-      </div>
-      <p class="mt-3"><a href="https://github.com/CLiz17" target="_blank" rel="noopener" data-site="github.com" data-name="GitHub" data-side="CLiz17" data-about="My code, and the source of this beach">github</a> / <a href="https://www.linkedin.com/in/lizchaitanya" target="_blank" rel="noopener" data-site="linkedin.com" data-name="LinkedIn" data-side="lizchaitanya" data-about="My work history, and a good place to say hello">linkedin</a> / <a href="https://x.com/lizchaitanya" target="_blank" rel="noopener" data-site="x.com" data-name="X" data-side="lizchaitanya" data-about="Short posts, now and then">x</a></p>
+    <div data-writing class="pointer-events-none absolute font-semibold [&_a]:pointer-events-auto [&_a]:inline-block">
+      <p data-faint class="quote">The sea never rushes, yet it shapes the shore.</p>
+      <h1>Namaskaram, Liz here.</h1>
+      <p>I build cloud infrastructure, AI automations and growth plans.</p>
+      <p>Now, DevOps engineer @ <a href="https://www.accenture.com/" target="_blank" rel="noopener" data-site="accenture.com" data-name="Accenture" data-side="Aug 2024 to now" data-about="Cloud infrastructure and DevOps">Accenture</a> and freelance growth consultant.</p>
+      <p>Before that, intern @ <a href="https://iitpkd.ac.in/" target="_blank" rel="noopener" data-site="iitpkd.ac.in" data-name="IIT Palakkad" data-side="Jun 2023 to May 2024" data-about="Deepfake detection and image processing hardware">IIT&nbsp;Palakkad</a> and <span class="whitespace-nowrap"><a href="https://www.iitg.ac.in/" target="_blank" rel="noopener" data-site="iitg.ac.in" data-name="IIT Guwahati" data-side="Dec 2022 to Mar 2023" data-about="Encryption hardware in Verilog">IIT&nbsp;Guwahati</a>,</span> engineer @ <span class="whitespace-nowrap"><a href="https://cyberdome.kerala.gov.in/" target="_blank" rel="noopener" data-site="cyberdome.kerala.gov.in" data-name="Cyberdome" data-side="Jun 2020 to May 2024" data-about="Backend services for Kerala Police">Cyberdome</a>.</span></p>
+      <p class="links"><a href="https://github.com/CLiz17" target="_blank" rel="noopener" data-site="github.com" data-name="GitHub" data-side="CLiz17" data-about="My code, and the source of this beach">github</a> / <a href="https://www.linkedin.com/in/lizchaitanya" target="_blank" rel="noopener" data-site="linkedin.com" data-name="LinkedIn" data-side="lizchaitanya" data-about="My work history, and a good place to say hello">linkedin</a> / <a href="https://x.com/lizchaitanya" target="_blank" rel="noopener" data-site="x.com" data-name="X" data-side="lizchaitanya" data-about="Short posts, now and then">x</a></p>
     </div>
     <LinkCard />
   </div>
@@ -21,27 +24,34 @@ import LinkCard from '../components/LinkCard.astro';
 <style>
   /* The beach fills the screen exactly, so there is nothing to scroll. The horizon and the shore are shares of the height, and
      the beach script reads them from here. On short screens the sea moves up to leave room for the words. */
-  .view { --horizon: .33; --shore: .46; }
-  [data-writing] { top: 52.5%; left: 1.25rem; width: 58%; font-size: 14px; line-height: 21px; }
-  @media (max-width: 639px) and (max-height: 779px) {
-    .view { --horizon: .27; --shore: .4; }
-    [data-writing] { top: 44.5%; }
+  .view { --horizon: .33; --shore: .44; }
+  /* Every size here is a share of one type size, which grows with the picture just as the toys do */
+  [data-writing] {
+    top: 50%; left: 1.25rem; width: 58%; font-size: 13.5px; line-height: 1.42; text-wrap: balance;
+    & p + p { margin-top: .3em; }
+    & h1 { font: 400 2.1em/1.05 "Instrument Serif", Georgia, serif; margin-block: .32em .28em; }
+    & .quote { font: italic 400 1.18em/1.2 "Instrument Serif", Georgia, serif; }
+    & p + p.links { font: 500 .88em/1.4 "Geist Mono Variable", ui-monospace, monospace; margin-top: 1em; }
   }
-  @media (max-width: 639px) and (max-height: 699px) { [data-writing] { font-size: 13px; line-height: 19px; } }
-  @media (max-width: 639px) and (max-height: 619px), (max-width: 374px) and (max-height: 699px) { [data-writing] { font-size: 12px; line-height: 17px; } }
+  @media (max-width: 639px) { [data-writing] h1 { font-size: 1.95em; white-space: nowrap; } }
+  @media (max-width: 389px) { [data-writing] { font-size: 13px; } }
+  @media (max-width: 639px) and (max-height: 779px) {
+    .view { --horizon: .26; --shore: .38; }
+    [data-writing] { top: 44%; font-size: 13px; }
+  }
+  @media (max-width: 639px) and (max-height: 619px), (max-width: 374px) and (max-height: 699px) { [data-writing] { font-size: 12px; } }
+  @media (max-width: 639px) and (max-height: 619px) { .quote { display: none; } }
   @media (min-width: 640px) {
     .view { --horizon: .38; --shore: .52; }
-    [data-writing] { top: 61%; left: max(2.5rem, calc(50% - 31.5rem)); width: 34%; font-size: 15px; line-height: 23px; }
+    [data-writing] { top: 60%; left: max(2.5rem, calc(50% - 31.5em)); width: min(29em, 44%); font-size: clamp(15px, min(1.27vw, 2.14vh), 24px); }
   }
-  @media (min-width: 1024px) { [data-writing] { font-size: 17px; line-height: 26px; } }
   @media (min-width: 640px) and (max-height: 619px), (min-width: 640px) and (max-width: 1023px) and (max-height: 749px) {
     .view { --horizon: .22; --shore: .33; }
-    [data-writing] { top: 41%; width: 42%; }
+    [data-writing] { top: 42%; }
   }
   @media (max-height: 479px) {
     .view { --horizon: .2; --shore: .3; }
-    [data-writing] { top: 37%; font-size: 12px; line-height: 17px; }
-    [data-writing] > * + * { margin-top: .5rem; }
+    [data-writing] { top: 37%; font-size: 12px; }
   }
   @media (scripting: enabled) { [data-writing] { color: transparent; } }
 </style>

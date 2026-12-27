@@ -6,11 +6,6 @@ export const KINDS = ['keep', 'spires', 'fort', 'drip'] as const;
 export interface Castle { u: number; v: number; stage: number; kind: (typeof KINDS)[number]; worn?: boolean }
 export const TALLEST = 4;
 
-/** What the mould can turn out, with how tall each is. */
-export const MOULDS = ['block', 'round', 'cone', 'gate', 'dome', 'star'] as const;
-export type Shape = (typeof MOULDS)[number];
-export const TALL = { block: 40, round: 42, cone: 54, gate: 50, dome: 30, star: 15 } as const;
-
 export interface Ground { width: number; top: number; bottom: number; unit: number }
 /** How a castle looks right now: `grow` per stage (0 to 1), and `sink` as the tide takes it. */
 export interface Pose { grow: (stage: number) => number; sink: number }
@@ -45,7 +40,7 @@ function makeGrain(c: CanvasRenderingContext2D) {
 export function createPainter(c: CanvasRenderingContext2D) {
   const grain = makeGrain(c);
   let night = 0, time = 0;
-  let dark: Rgb, mid: Rgb, light: Rgb, smooth = false;
+  let dark: Rgb, mid: Rgb, light: Rgb;
 
   function setLight(n: number, t: number) {
     night = n; time = t;
@@ -62,7 +57,7 @@ export function createPainter(c: CanvasRenderingContext2D) {
   };
   const across = (x0: number, x1: number) => bands(x0, x1, dark, mid, light);
   /** Fills the current path with colour, then with grain. */
-  const sand = (fill: string | CanvasGradient) => { c.fillStyle = fill; c.fill(); if (smooth) return; c.save(); c.globalAlpha *= 1 - night * 0.6; c.fillStyle = grain; c.fill(); c.restore(); };
+  const sand = (fill: string | CanvasGradient) => { c.fillStyle = fill; c.fill(); c.save(); c.globalAlpha *= 1 - night * 0.6; c.fillStyle = grain; c.fill(); c.restore(); };
   const shade = (a: number) => `rgb(${night > 0.5 ? '5 7 20' : '150 96 58'} / ${a})`;
 
   /** One flat shape on the ground, falling to the left. */
@@ -190,8 +185,8 @@ export function createPainter(c: CanvasRenderingContext2D) {
     c.fillStyle = css(mix([244, 116, 112], [214, 104, 128], night)); c.fill();
   }
 
-  /** A big striped umbrella. `lean` tips it as it is carried. */
-  function umbrella(x: number, y: number, s: number, lean: number, held: boolean) {
+  /** A big striped umbrella. `lean` tips it, and `flap` is how hard the wind lifts its edge, 0 to 1. */
+  function umbrella(x: number, y: number, s: number, lean: number, held: boolean, flap = 0) {
     const tall = 270 * s, wide = 165 * s, deep = 78 * s, rim = -tall + deep;
     const red = mix([244, 116, 112], [140, 62, 92], night), cream = mix([255, 243, 214], [134, 146, 184], night);
     const wood = mix([240, 220, 184], [120, 132, 168], night), woodDeep = mix([206, 174, 128], [82, 92, 128], night);
@@ -205,7 +200,7 @@ export function createPainter(c: CanvasRenderingContext2D) {
       const [x0, y0] = at(i), [x1, y1] = at(i + 1), base = i % 2 ? cream : red;
       c.beginPath(); c.moveTo(0, -tall);
       c.bezierCurveTo(x0 * 0.55, -tall, x0, y0 - deep * 0.6, x0, y0);
-      c.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 13 * s + breeze * (i % 2 ? 1 : -1), x1, y1);
+      c.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 13 * s + breeze * (i % 2 ? 1 : -1) - flap * (5 + 6 * Math.sin(time * 10 - i * 1.1)) * s, x1, y1);
       c.bezierCurveTo(x1, y1 - deep * 0.6, x1 * 0.55, -tall, 0, -tall);
       c.closePath();
       c.fillStyle = css(i < 2 ? mix(base, dark, 0.45) : i > 3 && i < 6 ? mix(base, [255, 255, 255], 0.16 * (1 - night * 0.6)) : base); c.fill();
@@ -287,37 +282,6 @@ export function createPainter(c: CanvasRenderingContext2D) {
     c.lineTo(x + w, y + w); c.closePath(); c.clip(); draw(); c.restore();
   }
 
-  /** One shape of packed sand, `h` tall. */
-  function shape(kind: Shape, x: number, y: number, s: number) {
-    const w = 52 * s, h = TALL[kind] * s;
-    if (kind === 'block') block(x, y, w, h, 0);
-    else if (kind === 'round') drum(x, y, w, h, 0);
-    else if (kind === 'gate') { block(x, y, w * 1.15, h, 0); if (!smooth) door(x, y + 4 * s, 11 * s, 20 * s); }
-    else if (kind === 'cone') {
-      c.beginPath(); c.moveTo(x - 2.5 * s, y - h); c.quadraticCurveTo(x, y - h - 3 * s, x + 2.5 * s, y - h); c.lineTo(x + w * 0.52, y); c.ellipse(x, y, w * 0.52, w * 0.13, 0, 0, Math.PI); c.closePath();
-      sand(across(x - w / 2, x + w / 2));
-    } else if (kind === 'dome') {
-      c.beginPath(); c.moveTo(x + w * 0.52, y); c.ellipse(x, y, w * 0.52, w * 0.13, 0, 0, Math.PI); c.ellipse(x, y, w * 0.52, h, 0, Math.PI, 0); c.closePath();
-      sand(across(x - w / 2, x + w / 2));
-    } else {
-      // A star lying flat, drawn as a stack of outlines
-      const outline = (up: number) => { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = w * (i % 2 ? 0.31 : 0.68); c.lineTo(x + Math.cos(a) * r, y - 6 * s - up + Math.sin(a) * r * 0.5); } c.closePath(); };
-      const side = css(dark);
-      c.lineJoin = 'round';
-      for (let up = 0; up < h; up += 1.5) { outline(up); c.fillStyle = side; c.fill(); }
-      outline(h); sand(css(mix(mid, light, 0.6)));
-    }
-  }
-  /** The mould itself: the same shape in yellow, with sand showing round its foot as it fills. */
-  function mould(kind: Shape, x: number, y: number, s: number, full: number, held: boolean) {
-    shadow(x - 9 * s, y + (held ? 12 : 1) * s, 32 * s, 7 * s, held ? 0.22 : 0.38);
-    if (full > 0.04) { c.beginPath(); c.ellipse(x, y + 1 * s, (22 + 10 * full) * s, (4 + 5 * full) * s, 0, 0, 7); sand(bands(x - 32 * s, x + 32 * s, dark, mid, light)); }
-    const was = [dark, mid, light] as const;
-    dark = mix([226, 160, 62], [84, 72, 84], night); mid = mix([250, 200, 92], [122, 108, 112], night); light = mix([255, 226, 144], [164, 150, 146], night);
-    smooth = true; shape(kind, x, y, s); smooth = false;
-    [dark, mid, light] = was;
-  }
-
   /** A striped mat, lying flat. */
   function mat(x: number, y: number, s: number, held: boolean) {
     const half = 74 * s, deep = 19 * s, slant = 13 * s;
@@ -351,5 +315,5 @@ export function createPainter(c: CanvasRenderingContext2D) {
     const tones = [dark, mid, light, mix([120, 206, 214], [70, 170, 205], night)].map((t) => css(t));
     for (const g of list) { c.fillStyle = tones[g.tone]!; c.fillRect(g.x, g.y - g.up, g.size, g.size); }
   }
-  return { setLight, castle, worn, bucket, spade, umbrella, shadeOf, shape, mould, mat, rake, shadow, grains };
+  return { setLight, castle, worn, bucket, spade, umbrella, shadeOf, mat, rake, shadow, grains };
 }

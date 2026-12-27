@@ -12,7 +12,9 @@
   "dependencies": {
     "@astrojs/mdx": "^8.2.1",
     "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/geist-mono": "^6.0.1",
     "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/instrument-serif": "^6.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.3",
     "tailwindcss": "^4.3.5"
