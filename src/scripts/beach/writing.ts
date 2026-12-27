@@ -75,10 +75,11 @@ export function createWriting(source: HTMLElement) {
     },
     /** The words stay as they are when a wave runs over them, so they can always be read. */
     draw(c: CanvasRenderingContext2D, night: number) {
+      const evening = Math.max(0, 1 - Math.abs(night - 0.3) / 0.3);
       const put = (s: typeof day, w: Word, alpha: number) => {
         if (alpha <= 0.01) return;
         const wide = w.width + PAD * 2, high = w.tall + PAD * 2;
-        c.globalAlpha = alpha * (w.faint ? FAINT : 1);
+        c.globalAlpha = alpha * (w.faint ? FAINT + (1 - FAINT) * 0.6 * evening : 1);
         c.drawImage(s.canvas, w.atX * ratio, w.atY * ratio, wide * ratio, high * ratio, w.x - PAD, w.y - PAD, wide, high);
       };
       // The words change over quickly in the middle of the sunset, so they never look faint

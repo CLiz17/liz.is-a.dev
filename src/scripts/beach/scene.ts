@@ -63,7 +63,7 @@ vec3 skyAt(vec2 q, float u) {
 
   vec2 s = (q - sun * size) / size.y;
   float d = length(s);
-  float rise = smoothstep(.5, 1., night), set = 1. - smoothstep(0., .5, night);
+  float rise = smoothstep(.5, 1., night), set = 1. - smoothstep(.2, .5, night);
   vec3 warm = mix(vec3(1., .97, .86), vec3(1., .72, .42), dusk);
   col = mix(col, warm, exp(-d * 6.) * .85 * set);
   col = mix(col, mix(vec3(1., .995, .95), vec3(1., .80, .50), dusk), smoothstep(.044, .042, d) * step(night, .5));
@@ -113,7 +113,8 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   vec3 deep = mix(vec3(.880, .700, .475), vec3(.062, .072, .138), night);
   vec3 deeper = mix(vec3(.765, .560, .365), vec3(.034, .040, .088), night);
   float dusk = 4. * night * (1. - night);
-  mid = mix(mid, vec3(.86, .56, .46), dusk * .5); pale = mix(pale, vec3(.98, .70, .52), dusk * .5);
+  mid = mix(mid, vec3(.94, .63, .45), dusk * .6); pale = mix(pale, vec3(1., .75, .53), dusk * .6);
+  deep = mix(deep, vec3(.80, .48, .36), dusk * .5); deeper = mix(deeper, vec3(.60, .34, .28), dusk * .45);
 
   // Wide, soft-shouldered dunes in flat tones
   float dune = fbm(vec2(u * depth * .8, depth * 2.6));
@@ -230,10 +231,12 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
 
   // Light on the water under the sun or moon, broken into dashes
   float dx = (q.x - sun.x * size.x) / size.y;
-  float path = exp(-dx * dx * mix(90., 14., t));
+  float path = exp(-dx * dx * mix(90., 14., t)), low = 4. * night * (1. - night);
   float dash = noise(vec2(wx * 8., z * 30. + time * 1.5)) * .65 + slope * .28;
   float glint = smoothstep(.50, .56, dash + path * .16 - .06) * path;
   col = mix(col, mix(vec3(1., .985, .88), vec3(.62, .74, .90), night), glint * mix(.85, .55, night));
+  // The setting sun lays a warm road on the water
+  col = mix(col, vec3(1., .70, .40), low * path * (.22 + .6 * smoothstep(.40, .52, dash)) * (1. - t * .55) * (1. - smoothstep(.3, .55, night)));
 
   // Breakers: each has a shaded face, a thick white lip and a net of foam behind it
   float phase = z * 1.75 + time * .115 + noise(vec2(wx * 1.1, 2.)) * .75 + noise(vec2(wx * 4., 8.)) * .16 + (noise(vec2(wx * 13., z * 2. + time * .2)) - .5) * .07;
@@ -280,6 +283,7 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
   bright = mix(bright, vec3(.93, 1., .99), clamp(ring, 0., 1.) * .6);
 
   bright = mix(bright, vec3(.86, .97, .94), streak * .26);
+  bright *= mix(vec3(1.), vec3(1., .90, .83), low * .8);
 
   // At night, anything that moves the water makes the plankton glow
   float patchy = smoothstep(.34, .70, fbm(vec2(wx * 1.3 - time * .02, z * 2.2 + 11.)));

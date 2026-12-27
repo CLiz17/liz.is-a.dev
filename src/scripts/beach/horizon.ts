@@ -149,22 +149,50 @@ export function coconut(c: CanvasRenderingContext2D, x: number, y: number, r: nu
   c.fillStyle = mix(young ? [168, 172, 88] : [160, 110, 74], [68, 72, 98], night); c.beginPath(); c.arc(x + r * 0.28, y - r * 0.28, r * 0.5, 0, 7); c.fill();
 }
 
-/** A gull flying past. `dir` is 1 to the right and -1 to the left, and `beat` how high its wings are, -1 to 1. */
-export function gull(c: CanvasRenderingContext2D, x: number, y: number, s: number, dir: number, beat: number, night: number) {
+/** How a gull is flying: where its wings are in the beat, how hard it is working (0 gliding, 1 flapping), and how it leans,
+    climbs and turns towards the viewer, in radians. */
+export interface Flight { beat: number; busy: number; bank: number; climb: number; turn: number }
+type Point = [number, number];
+/** A gull flying past, seen from a little below. `dir` is 1 to the right and -1 to the left. */
+export function gull(c: CanvasRenderingContext2D, x: number, y: number, s: number, dir: number, { beat, busy, bank, climb, turn }: Flight, night: number) {
   const tone = (day: number[], dark: number[]) => mix(day, dark, night);
-  const white = tone([252, 252, 250], [120, 130, 160]), grey = tone([168, 184, 200], [70, 80, 110]), pale = tone([206, 217, 228], [92, 102, 132]), tip = tone([62, 70, 86], [24, 28, 46]);
-  c.save(); c.translate(x, y - beat * 1.2 * s); c.scale(s * dir, s); c.rotate(-0.05);
-  // A wing goes out to the wrist, then sweeps back to a dark point
-  const wing = (dx: number, reach: number, colour: string) => {
-    const wrist = [dx + 1.5, -beat * 7.5 * reach - 1.2], end = [dx - 6.5, -beat * 15.5 * reach - (1 - Math.abs(beat)) * 2.4];
-    c.fillStyle = colour; c.beginPath(); c.moveTo(dx + 3.4, -0.8); c.quadraticCurveTo(dx + 3.6, wrist[1]! * 0.6, wrist[0]!, wrist[1]!); c.quadraticCurveTo(dx - 0.6, (wrist[1]! + end[1]!) / 2 - 0.6, end[0]!, end[1]!);
-    c.quadraticCurveTo(dx - 3, wrist[1]! * 0.9 + 1.4, dx - 3.4, 0.3); c.closePath(); c.fill();
-    c.fillStyle = tip; c.beginPath(); c.moveTo(end[0]!, end[1]!); c.lineTo(end[0]! * 0.62 + wrist[0]! * 0.38 + 0.5, end[1]! * 0.62 + wrist[1]! * 0.38 - 0.4); c.lineTo(end[0]! * 0.66 + dx * 0.34 - 0.6, end[1]! * 0.68 + 0.5); c.closePath(); c.fill();
+  const white = tone([253, 253, 251], [120, 130, 160]), belly = tone([214, 222, 230], [84, 94, 124]);
+  const back = tone([158, 172, 188], [66, 76, 106]), under = tone([236, 240, 243], [104, 114, 144]), hem = tone([252, 252, 250], [116, 126, 156]), black = tone([44, 50, 62], [22, 26, 42]);
+  // Forward, sideways towards the viewer, and up, turned into a place on the screen
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  const at = (f: number, l: number, z: number): Point => [f * cos - l * sin, -(z * 0.96 + (f * sin + l * cos) * 0.27)];
+  const between = (a: Point, b: Point, k: number): Point => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  const heave = -Math.sin(beat - 0.5) * 1.3 * busy; // the body drops as the wings go up
+  c.save(); c.translate(x, y + heave * -0.6 * s); c.scale(s * dir, s); c.rotate(-climb);
+  /** One wing: a short arm, then a long hand that follows it a moment later and folds in on the way up. */
+  const wing = (side: 1 | -1) => {
+    const arm = 0.3 * (1 - busy) + busy * (0.16 + 0.62 * Math.sin(beat)) + bank * side;
+    const hand = -0.1 * (1 - busy) + busy * (0.02 + 0.8 * Math.sin(beat - 0.95)) + bank * side, fold = busy * Math.max(0, Math.cos(beat - 0.35));
+    const wl = 1.4 + 10.5 * Math.cos(arm), wz = 0.9 + 10.5 * Math.sin(arm), long = 15.5 * (1 - 0.3 * fold);
+    const tl = wl + long * Math.cos(hand), tz = wz + long * Math.sin(hand), sweep = 5.2 + 5 * fold;
+    const lead = at(4, 1.2 * side, 0.9), trail = at(-3, 1.2 * side, 0.7), wrist = at(6, wl * side, wz), heel = at(0.4, wl * side, wz), tip = at(6 - sweep, tl * side, tz);
+    const front = at(5.9 - sweep * 0.3, (wl + (tl - wl) * 0.55) * side, wz + (tz - wz) * 0.55 + 0.3), rear = at(0.6 - sweep * 0.42, (wl + (tl - wl) * 0.5) * side, wz + (tz - wz) * 0.5);
+    const inner = at(5.4, wl * 0.5 * side, wz * 0.5 + 0.6), tuck = at(-2.2, wl * 0.55 * side, wz * 0.55);
+    // The top of a wing is grey and the underside pale, so each shows when it tips towards the viewer
+    const turned = ((wrist[0] - lead[0]) * (trail[1] - lead[1]) - (wrist[1] - lead[1]) * (trail[0] - lead[0])) * side;
+    c.beginPath(); c.moveTo(...lead); c.quadraticCurveTo(...inner, ...wrist); c.quadraticCurveTo(...front, ...tip); c.quadraticCurveTo(...rear, ...heel); c.quadraticCurveTo(...tuck, ...trail); c.closePath();
+    c.save(); c.fillStyle = turned > 0 ? back : under; c.fill(); c.clip();
+    // A white edge along the back, and black at the ends of the longest feathers
+    c.strokeStyle = hem; c.lineWidth = 1.5; c.beginPath(); c.moveTo(...trail); c.quadraticCurveTo(...tuck, ...heel); c.quadraticCurveTo(...rear, ...tip); c.stroke();
+    const a = between(wrist, tip, 0.66), b = between(heel, tip, 0.78), out: Point = [(tip[0] - a[0]) * 2, (tip[1] - a[1]) * 2];
+    const wide: Point = [(a[0] - b[0]) * 1.5, (a[1] - b[1]) * 1.5];
+    c.fillStyle = black; c.beginPath(); c.moveTo(a[0] + wide[0], a[1] + wide[1]); c.lineTo(b[0] - wide[0], b[1] - wide[1]); c.lineTo(b[0] - wide[0] + out[0], b[1] - wide[1] + out[1]); c.lineTo(a[0] + wide[0] + out[0], a[1] + wide[1] + out[1]); c.fill();
+    c.restore();
   };
-  wing(1.4, 0.9, pale);
-  c.fillStyle = white; c.beginPath(); c.moveTo(-10.5, -0.6); c.quadraticCurveTo(-4, -2.4, 3, -2.1); c.quadraticCurveTo(6.4, -3.2, 8.4, -1.6); c.quadraticCurveTo(8.6, 0, 6.6, 0.6); c.quadraticCurveTo(1, 2.6, -5, 1); c.lineTo(-10.8, 1); c.closePath(); c.fill();
-  c.fillStyle = tone([240, 170, 70], [120, 96, 90]); c.beginPath(); c.moveTo(8.2, -1.5); c.lineTo(10.6, -0.5); c.lineTo(8.2, -0.2); c.fill();
-  c.fillStyle = tip; c.fillRect(6.6, -1.8, 0.8, 0.8);
-  wing(0, 1, grey);
+  const body = () => {
+    const nose = at(9.4, 0, 0.2), tail = at(-10.5, 0, 0.3), long = Math.hypot(nose[0] - tail[0], nose[1] - tail[1]) / 19.9;
+    c.save(); c.rotate(Math.atan2(nose[1] - tail[1], nose[0] - tail[0])); c.scale(long, 0.86);
+    c.fillStyle = white; c.beginPath(); c.moveTo(-11.4, -1.1); c.quadraticCurveTo(-11, 0, -11.6, 1.1); c.quadraticCurveTo(-7.6, 0.5, -3, 1.9); c.quadraticCurveTo(2.5, 2.7, 6, 1.1); c.quadraticCurveTo(8.7, 0.8, 8.7, -0.7); c.quadraticCurveTo(8.3, -2.2, 6.4, -2); c.quadraticCurveTo(3, -2.3, -1, -1.9); c.quadraticCurveTo(-7, -0.9, -11.4, -1.1); c.fill();
+    c.fillStyle = belly; c.beginPath(); c.moveTo(-7, 0.9); c.quadraticCurveTo(-2, 0.8, 4.6, 1.5); c.quadraticCurveTo(0, 2.9, -3, 2); c.closePath(); c.fill();
+    c.fillStyle = tone([238, 172, 66], [120, 96, 90]); c.beginPath(); c.moveTo(8.4, -1.2); c.quadraticCurveTo(10.2, -1, 10.8, 0.1); c.lineTo(8.5, 0.1); c.fill();
+    c.fillStyle = black; c.beginPath(); c.arc(7, -0.9, 0.42, 0, 7); c.fill();
+    c.restore();
+  };
+  wing(-1); body(); wing(1);
   c.restore();
 }

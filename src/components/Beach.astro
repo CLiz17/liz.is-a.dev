@@ -1,6 +1,6 @@
 <div id="beach" class="absolute inset-0 overflow-hidden">
   <canvas class="absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
-  <canvas class="absolute inset-0 h-full w-full touch-pan-y" role="img" aria-label="A beach you can play on. Press and push the sand, make castles with the bucket, wet the sand with sea water, dig with the spade, and move the umbrella and the mat. Dig a trench round a castle and fill it with water, draw with the rake, smooth the sand with the trowel, and dig up shells and starfish. Tap the stick to take it up, then press and drag to write until a wave takes it, and tap the sand twice for footprints. Decorate castles with shells and a starfish, and tap a palm for a coconut. Tap the sea twice for a wave that smooths the sand, and tap the umbrella to shake it. A baby turtle wanders by the palms, the wind blows now and then, and a gull may fly past. In dark mode it is night, and the waves glow blue."></canvas>
+  <canvas class="absolute inset-0 h-full w-full touch-pan-y" role="img" aria-label="A beach you can play on. Press and push the sand, make castles with the bucket, wet the sand with sea water, dig with the spade, and move the umbrella and the mat. Dig a trench round a castle and fill it with water, draw with the rake, smooth the sand with the trowel, and dig up shells and starfish. Tap the stick to take it up, then press and drag to write until a wave takes it, and tap the sand twice for footprints. Decorate castles with shells and a starfish, and tap a palm for a coconut. Tap the sea twice for a wave that smooths the sand, and tap the umbrella to shake it. A baby turtle wanders by the palms, the wind blows now and then, and a gull may fly past. The button in the corner moves the day on to evening, when the sun goes into the sea, and then to night, when the waves glow blue."></canvas>
   <p class="absolute bottom-3 right-5 flex gap-3">
     <button type="button" data-do="castle" class="sr-only focus-visible:not-sr-only focus-visible:underline">Build a castle</button>
     <button type="button" data-do="tide" class="sr-only focus-visible:not-sr-only focus-visible:underline">Call the tide</button>
@@ -10,6 +10,7 @@
 <style>
   /* Shown before the scene starts, and where WebGL is not available */
   #beach { background: linear-gradient(#010207, #070e20 38%, #03101a 38%, #0a3040 53%, #0c0f18 54%, #1c1b25); }
+  :global([data-theme="evening"]) #beach { background: linear-gradient(#66537f, #f0986a 38%, #3a5c78 38%, #6fa3a6 53%, #8a5f4c 54%, #c99b78); }
   :global([data-theme="light"]) #beach { background: linear-gradient(#5cb0e6, #e6f5f2 38%, #1c7f9f 38%, #63cdca 53%, #b48e62 54%, #eed4a0); }
 </style>
 <script>

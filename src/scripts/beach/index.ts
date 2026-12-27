@@ -48,11 +48,12 @@ export function startBeach(root: HTMLElement) {
   const said = root.querySelector('[data-said]')!;
   const c = front.getContext('2d')!, paintScene = createScene(back), painter = createPainter(c);
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const isNight = () => document.documentElement.dataset.theme !== 'light';
+  /** How far into the night each part of the day is, 0 to 1. In the evening the sun rests on the edge of the sea. */
+  const hour = () => ({ light: 0, evening: 0.3 }[document.documentElement.dataset.theme!] ?? 1);
 
   const kept = tidy(), writing = createWriting(root.parentElement!.querySelector<HTMLElement>('[data-writing]')!);
   let width = 0, height = 0, scale = 1, ground: Ground, sand: Sand;
-  let clock = 8, last = 0, night = isNight() ? 1 : 0, tideAt = -1, high = 0, soak = 0, ebb = 0, left = 0, slow = 0, queued = false;
+  let clock = 8, last = 0, night = hour(), tideAt = -1, high = 0, soak = 0, ebb = 0, left = 0, slow = 0, queued = false;
   let full = 0, tip = 0, built = 0; // sand in the bucket (0 to 1), how far it tips over, and castles built so far
   let water = 0, spill: { x: number; y: number; left: number } | null = null, sway = 0; // water in the bucket, water being poured out, and how the umbrella leans
   const touched = new Set<Toy>(); // toys the visitor has moved stay exactly where they were put
@@ -155,17 +156,18 @@ export function startBeach(root: HTMLElement) {
     }
     if (flock && (clock - flock.at) * 0.055 > 1.3) { flock = null; nextFlock = clock + 14 + Math.random() * 24; }
     // Gulls sleep at night
-    if (!flock && clock > nextFlock && night < 0.2) flock = { at: clock, dir: Math.random() < 0.5 ? 1 : -1, y: 0.22 + Math.random() * 0.3, birds: Array.from({ length: [1, 1, 2, 3][Math.floor(Math.random() * 4)]! }, (_, i) => ({ back: i * (34 + Math.random() * 16), up: (i % 2 ? -1 : 1) * i * (9 + Math.random() * 7), size: 0.85 + Math.random() * 0.3, seed: Math.random() * 20 })) };
+    if (!flock && clock > nextFlock && night < 0.4) flock = { at: clock, dir: Math.random() < 0.5 ? 1 : -1, y: 0.22 + Math.random() * 0.3, birds: Array.from({ length: [1, 1, 2, 3][Math.floor(Math.random() * 4)]! }, (_, i) => ({ back: i * (34 + Math.random() * 16), up: (i % 2 ? -1 : 1) * i * (9 + Math.random() * 7), size: 0.85 + Math.random() * 0.3, seed: Math.random() * 20 })) };
   }
   function drawFlock() {
-    if (!flock || night > 0.6) return;
+    if (!flock || night > 0.65) return;
     const u = clamp(ground.unit, 0.75, 1.2), { dir, y } = flock, gone = (clock - flock.at) * 0.055 - 0.1;
-    c.globalAlpha = clamp(1 - night / 0.6);
+    const seen = clamp((0.65 - night) / 0.3);
     for (const b of flock.birds) {
-      const px = (dir > 0 ? gone : 1 - gone) * width - dir * b.back * u, t = clock + b.seed;
-      // A few beats of the wings, then a glide
-      const busy = clamp(Math.sin(t * 0.9) * 2.5 + 0.9), beat = (0.2 + 0.8 * Math.sin(t * 8.5)) * busy + (0.62 + 0.06 * Math.sin(t * 1.7)) * (1 - busy);
-      gull(c, px, (y * HORIZON + 0.012 * Math.sin(t * 0.55)) * height + b.up * u, b.size * u * 1.15, dir, beat, night);
+      const t = clock + b.seed, px = (dir > 0 ? gone : 1 - gone) * width - dir * (b.back + 5 * Math.sin(t * 0.4)) * u;
+      // A run of slow, deep beats that lifts it, then a long glide that lets it down again
+      const busy = clamp(Math.sin(t * 0.85) * 2.2 + 0.3), rise = Math.sin(t * 0.85 - 1.1);
+      c.globalAlpha = seen;
+      gull(c, px, (y * HORIZON - 0.011 * rise) * height + b.up * u, b.size * u * 0.92, dir, { beat: t * 12.5, busy, bank: 0.16 * Math.sin(t * 0.47), climb: 0.1 * Math.cos(t * 0.85 - 1.1), turn: 0.62 + 0.22 * Math.sin(t * 0.31) }, night);
     }
     c.globalAlpha = 1;
   }
@@ -308,6 +310,9 @@ export function startBeach(root: HTMLElement) {
     }
     if (hand?.bit) { const h = hand, b = hand.bit, s = place(ground, 0, clamp((h.y - ground.top) / (ground.bottom - ground.top))).s; held.push({ y: h.y, draw: () => drawBit(c, b.kind, h.x, h.y, s * b.size, night, b.tint) }); }
     for (const t of things.sort((a, b) => a.y - b.y)) t.draw();
+    // The low sun warms everything standing on the beach, though never the words
+    const dusk = 4 * night * (1 - night);
+    if (dusk > 0.02) { c.save(); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 1; c.fillStyle = `rgb(255 116 62 / ${0.17 * dusk})`; c.fillRect(0, 0, width, height); c.restore(); }
     writing.draw(c, night);
     for (const t of held) t.draw();
     painter.grains(grains);
@@ -399,8 +404,8 @@ export function startBeach(root: HTMLElement) {
   function step(gap: number) {
     const dt = clamp(gap, 0, 0.05);
     clock += dt;
-    const target = isNight() ? 1 : 0;
-    night = still.matches ? target : night + clamp(target - night, -gap / 2.4, gap / 2.4);
+    const target = hour();
+    night = still.matches ? target : night + clamp(target - night, -gap / 2.8, gap / 2.8);
     drops = drops.filter((d) => clock - d.born < 4);
     for (let i = 0; i < (still.matches ? 40 : 2); i++) sand.settle(i ? 0 : dt);
 
