@@ -6,10 +6,6 @@ import '../styles/global.css';
 interface Props { title: string; description: string; scene?: string }
 const { title, description, scene } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site);
-// Only home is public for now, so the menu stays hidden until there is a second page. See the README.
-const nav = [['/', 'home']];
-const here = Astro.url.pathname.replace(/\/?$/, '/');
-const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(href));
 ---
 <!doctype html>
 <html lang="en" data-theme="dark" data-scene={scene}>
@@ -25,7 +21,6 @@ const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(
     <meta property="og:url" content={url} />
     <meta property="og:image" content={new URL('/share.jpg', Astro.site)} />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script is:inline>
@@ -36,12 +31,7 @@ const isHere = (href: string) => (href === '/' ? here === '/' : here.startsWith(
     {!scene && <div class="backdrop" aria-hidden="true"><i></i><i></i></div>}
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-ink focus:p-3 focus:text-ground">Skip to content</a>
     <header class="absolute inset-x-0 top-0 z-20 flex justify-center pt-5 text-[14px]">
-      {nav.length > 1 && <nav aria-label="Main" class="flex gap-4 sm:gap-8">
-        {nav.map(([href, label]) => (
-          <a href={href} aria-current={isHere(href) ? 'page' : undefined} class="py-3 text-soft transition-colors hover:text-ink aria-[current=page]:text-ink">{label}</a>
-        ))}
-      </nav>}
-<button id="theme" type="button" aria-label="Change the time of day" class="absolute top-3 right-2 sm:top-5 sm:right-5 grid size-11 cursor-pointer place-items-center text-soft hover:text-ink">
+      <button id="theme" type="button" aria-label="Change the time of day" class="absolute top-3 right-2 sm:top-5 sm:right-5 grid size-11 cursor-pointer place-items-center text-soft hover:text-ink">
         <!-- Shows the time of day it is now: the sun, the sun going into the sea, or the moon -->
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <g data-at="light"><circle cx="12" cy="12" r="4.2" fill="currentColor" /><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5" /></g>
