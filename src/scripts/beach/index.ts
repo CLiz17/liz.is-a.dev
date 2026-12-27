@@ -40,8 +40,8 @@ const LOOSE: { phone: [BitKind, number, number][]; wide: [BitKind, number, numbe
   wide: [['starfish', 0.72, 0.06], ['scallop', 0.745, 0.1]],
 };
 const NAMES: Partial<Record<BitKind, string>> = { scallop: 'a shell', conch: 'a shell', starfish: 'a starfish' };
-/** A footprint, or a turtle's track. `a` is the way it points. */
-interface Print { u: number; v: number; a: number; side: number; at: number; small: boolean }
+/** One step of the turtle's track. `a` is the way it points. */
+interface Print { u: number; v: number; a: number; at: number }
 
 export function startBeach(root: HTMLElement) {
   const [back, front] = root.querySelectorAll('canvas') as unknown as [HTMLCanvasElement, HTMLCanvasElement];
@@ -59,7 +59,7 @@ export function startBeach(root: HTMLElement) {
   const touched = new Set<Toy>(); // toys the visitor has moved stay exactly where they were put
   let bits: Bit[] = [], scattered = false, shaken = [-9, -9]; // small things to pick up, whether any has been moved, and when each palm was last tapped
   let dug = 0, luck = 0.15, finds: Bit[] = []; // sand dug, how much more until something turns up, and what has
-  let prints: Print[] = [], walk: { x: number; y: number; dir: number; n: number; next: number } | null = null, turtle: { x: number; y: number; a: number; turn: number; stride: number; toX: number; toY: number; rest: number; mark: number } | null = null;
+  let prints: Print[] = [], turtle: { x: number; y: number; a: number; turn: number; stride: number; toX: number; toY: number; rest: number; mark: number } | null = null;
   let ink: { u: number; v: number; toU: number; toV: number }[] = []; // what the stick has written
   // A gust of wind now and then, felt by the palms and then the umbrella, and a gull or two passing
   let gust = { at: -99, long: 5, palms: 0, shade: 0 }, nextGust = clock + 5, shook = -9;
@@ -190,21 +190,6 @@ export function startBeach(root: HTMLElement) {
   function rub(x: number, y: number, r: number) {
     if (ink.length) ink = ink.filter((l) => Math.hypot(((l.u + l.toU) / 2) * width - x, (down((l.v + l.toV) / 2) - y) / 0.6) > r);
   }
-  /** Someone walks off along the sand from here, leaving footprints. */
-  function startWalk(x: number, y: number) {
-    if (walk) return;
-    prints = prints.filter((p) => p.small);
-    walk = { x, y, dir: x < width * 0.55 ? 1 : -1, n: 0, next: clock };
-    said.textContent = 'Footprints cross the sand.';
-    if (still.matches) while (walk) tread();
-  }
-  function tread() {
-    const w = walk!, s = place(ground, 0, clamp((w.y - ground.top) / (ground.bottom - ground.top))).s, a = Math.sin(w.n * 0.55) * 0.22, side = w.n % 2 ? 1 : -1;
-    const x = w.x - Math.sin(a) * side * 8 * s, y = w.y + side * 6 * s;
-    if (!writing.over(x, y) && !writing.over(x - 14 * s, y) && !writing.over(x + 14 * s, y) && !castleAt(x, y) && !onMat(x, y)) prints.push({ u: x / width, v: (y - ground.top) / (ground.bottom - ground.top), a: w.dir > 0 ? a : Math.PI - a, side: side * w.dir, at: clock, small: false });
-    w.x += w.dir * 46 * s; w.y = clamp(w.y + Math.sin(a) * 40 * s, ground.top, ground.bottom + 4); w.n++; w.next = clock + 0.4;
-    if (w.x < 16 || w.x > width - 16 || w.n > 26) walk = null;
-  }
   /** The strip of sand at the foot of the palms, where the turtle lives. */
   function home() {
     const { y } = palms()[1]!, top = (SHORE + 0.055) * height;
@@ -233,7 +218,7 @@ export function startBeach(root: HTMLElement) {
     t.a += t.turn * dt; t.stride += dt * 3.4;
     const go = 15 * ground.unit * dt * (0.25 + 0.75 * Math.abs(Math.sin(t.stride))) * (Math.abs(off) > 0.5 ? 0.4 : 1);
     t.x += Math.cos(t.a) * go; t.y += Math.sin(t.a) * go * TILT;
-    if (clock > t.mark && !afloat(t.y)) { t.mark = clock + 0.7; prints.push({ u: t.x / width, v: upTo(t.y), a: t.a, side: 1, at: clock, small: true }); }
+    if (clock > t.mark && !afloat(t.y)) { t.mark = clock + 0.7; prints.push({ u: t.x / width, v: upTo(t.y), a: t.a, at: clock }); }
   }
 
   /** Where a small toy has to stand at first so it does not lie on the words, or null if it is clear of them. */
@@ -270,9 +255,9 @@ export function startBeach(root: HTMLElement) {
     palms().forEach(({ x, y, s, h, lean }, i) => things.push({ y, draw: () => { painter.shadow(x - h * 0.13, y + 3 * s, h * 0.17, 7 * s, 0.32); palm(c, x, y + 2 * s, h, lean, night, clock, still.matches ? 0 : clamp(1 - (clock - shaken[i]!) / 0.7), wind(i ? 0.2 : 0) * gust.palms); } }));
     if (ink.length) drawWriting(c, ink.map((l) => ({ x: l.u * width, y: down(l.v), toX: l.toU * width, toY: down(l.toV) })), clamp(ground.unit, 0.75, 1.2), night);
     for (const p of prints) {
-      const at = place(ground, p.u, p.v), age = clock - p.at, k = p.small ? clamp((9 - age) / 5) : clamp((16 - age) / 9);
+      const at = place(ground, p.u, p.v), age = clock - p.at, k = clamp((9 - age) / 5);
       if (!still.matches) c.globalAlpha = 0.8 * k * clamp(age / 0.12);
-      drawPrint(c, at.x, at.y, at.s, p.a, p.side, night, p.small);
+      drawPrint(c, at.x, at.y, at.s, p.a, night);
       c.globalAlpha = 1;
     }
     if (turtle) {
@@ -436,8 +421,7 @@ export function startBeach(root: HTMLElement) {
       if (b.up <= low) { b.up = low; if (b.fall < -160) { puff(x, y, 8, 40); b.fall *= -0.3; b.up += 1; } else b.fall = 0; }
     }
 
-    if (walk && clock >= walk.next) tread();
-    if (!still.matches && prints.length) prints = prints.filter((p) => clock - p.at < 16);
+    if (!still.matches && prints.length) prints = prints.filter((p) => clock - p.at < 9);
     amble(dt);
     weather();
     // A while after the last line, a small wave comes for the writing
@@ -489,7 +473,7 @@ export function startBeach(root: HTMLElement) {
   const where = (e: { clientX: number; clientY: number }) => { const r = front.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const inSea = (y: number) => y > HORIZON * height && y < (SHORE + 0.03) * height;
   const onSand = (y: number) => y >= (SHORE + 0.03) * height;
-  let stirred = { x: 0, y: 0 }, lastSea = -9, lastTap = { x: 0, y: 0, at: -9999 };
+  let stirred = { x: 0, y: 0 }, lastSea = -9;
   function stir(x: number, y: number, strength: number) {
     drops.push({ x, y, born: clock, strength }); drops = drops.slice(-10); stirred = { x, y };
   }
@@ -504,7 +488,7 @@ export function startBeach(root: HTMLElement) {
   }
   function callTide() {
     if (tideAt >= 0) return;
-    putBack(); full = water = 0; spill = walk = null; prints = []; ink = []; inkAt = -1; gentle = false;
+    putBack(); full = water = 0; spill = null; prints = []; ink = []; inkAt = -1; gentle = false;
     said.textContent = 'The tide comes in and clears the beach.';
     if (still.matches) { kept.castles = []; bits = startBits(); scattered = false; sand.wash(height, 1); refresh(); } else tideAt = clock;
   }
@@ -557,9 +541,7 @@ export function startBeach(root: HTMLElement) {
     }
     // A press leaves a dent, with a low rim of what it pushed out
     if (kind === 'sand' && !castleAt(x, y) && !writing.over(x, y)) {
-      // The second of two quick taps sends someone walking
-      if (e.timeStamp - lastTap.at < 450 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) startWalk(x, y); else dent(x, y);
-      lastTap = { x, y, at: e.timeStamp };
+      dent(x, y);
     }
     hand = { what: kind, x: x + offX, y: y + offY, fromX: x + offX, fromY: y + offY, vx: 0, at: performance.now(), since: clock, moved: false, offX, offY, bit, touch: null, hit: -9, press };
     if (kind !== 'sand' && kind !== 'sea' && kind !== 'bit') { const p = place(ground, kept[kind].u, kept[kind].v); hand.touch = castleAt(p.x, p.y) ?? null; }

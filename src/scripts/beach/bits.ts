@@ -75,15 +75,11 @@ export function drawStick(c: CanvasRenderingContext2D, x: number, y: number, s: 
   c.restore();
 }
 
-/** A bare footprint, or the marks of a turtle's flippers, pressed into the sand. `a` is the way it points. */
-export function drawPrint(c: CanvasRenderingContext2D, x: number, y: number, s: number, a: number, side: number, night: number, small: boolean) {
+/** The marks of a turtle's flippers, pressed into the sand. `a` is the way it points. */
+export function drawPrint(c: CanvasRenderingContext2D, x: number, y: number, s: number, a: number, night: number) {
   const shape = (dx: number, dy: number) => {
     c.save(); c.translate(x + dx, y + dy); c.scale(s, s * 0.62); c.rotate(a); c.beginPath();
-    if (small) for (const k of [-1, 1]) { c.moveTo(3, k * 8); c.ellipse(0, k * 8, 3.4, 1.4, k * 0.7, 0, 7); }
-    else {
-      c.ellipse(-10, side * 0.5, 7, 5.6, 0, 0, 7); c.moveTo(12, 0); c.ellipse(4, 0, 9.5, 7, side * 0.12, 0, 7); c.rect(-10, side < 0 ? -4.6 : -1.6, 12, 6.2);
-      for (let i = 0; i < 5; i++) { const ty = side * (5.6 - i * 2.9), tx = 17.6 - Math.max(0, i - 1) * 1.5, rad = 2.5 - i * 0.24; c.moveTo(tx + rad, ty); c.arc(tx, ty, rad, 0, 7); }
-    }
+    for (const k of [-1, 1]) { c.moveTo(3, k * 8); c.ellipse(0, k * 8, 3.4, 1.4, k * 0.7, 0, 7); }
     c.restore(); c.fill();
   };
   c.fillStyle = mix([255, 242, 208], [66, 76, 116], night); shape(1.3 * s, 1.5 * s);

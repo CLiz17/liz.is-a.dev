@@ -1,15 +1,16 @@
-# liz.is-a.dev
+# checkout: liz.is-a.dev
 
-Chaitanya Liz's portfolio. Built with Astro and Tailwind.
+It's a beach, and you can build sandcastles on it.
 
-- `npm run dev` starts it locally
-- `npm run check`, `npm run build` and `npm run check:links` are what GitHub Actions runs on every push
-- Every push to `main` is published to GitHub Pages by `.github/workflows/publish.yml`. The site before this one is kept on the `old-site` branch
+[Go to the beach →](https://liz.is-a.dev)
 
-**Add a project:** add an `.mdx` file to `src/content/projects`. `order` sets its place in the row. With `draft: true` it shows locally but isn't published.
+Fun fact, you can...
 
-**Add a talk:** put the poster in `src/assets/talks` and add a line to `src/data/talks.ts`.
+- 🏰 Build a sandcastle
+- 🌊 Dig a moat and fill it with sea water
+- 🐚 Dig up shells and starfish
+- ✍️ Write in the sand with a stick
+- 🌴 Tap a palm for a coconut
+- 🌅 Switch between day, evening and night
 
-**Choose the projects shown:** edit `shown` in `src/data/projects.ts`. A project with a GitHub link opens there; any other opens its own page.
-
-**Bring back a hidden page:** projects, talks and about are hidden for now. In `src/pages`, take the underscore off `_projects`, `_talks.astro` or `_about.astro`, then add its entry to `nav` in `src/layouts/Base.astro`, for example `['/projects/', 'projects']`. The menu shows again once it has two entries.
+Say hi to the turtle. 🐢
