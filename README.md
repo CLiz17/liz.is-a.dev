@@ -1,5 +1,3 @@
-# checkout: liz.is-a.dev
-
 It's a beach, and you can build sandcastles on it.
 
 [Go to the beach →](https://liz.is-a.dev)
