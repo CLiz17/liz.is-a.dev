@@ -88,6 +88,8 @@ export function drawChest(c: Ctx, x: number, y: number, s: number, open: number,
 
 const TURNS = 32, STEPS = 4;
 export interface Look { asleep?: boolean; blink?: boolean; glasses?: boolean }
+/** Where the sunglasses sit on the turtle, from the point it stands on, or null when it looks away from us. */
+export const specsOn = (s: number, a: number): [number, number] | null => (Math.sin(a) > -0.3 ? [24.6 * Math.cos(a) * s, (24.6 * Math.sin(a) * TILT - 8.2) * s] : null);
 /**
  * A young sea turtle. `a` is the way it points along the ground (0 is right, a quarter turn is towards us) and `stride` how far
  * through its crawl it is. `look` says whether it sleeps, blinks or has the sunglasses on.

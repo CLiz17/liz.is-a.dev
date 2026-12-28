@@ -6,7 +6,7 @@ import { createSand, type Sand } from './sand';
 import { drawConstellation, TONIGHT } from './sky';
 import { boatAtSea, drawBoat } from './boats';
 import { bell, boing, chirp, swell } from './sound';
-import { drawChest, drawCrab, drawTurtle, onPictures } from './pictures';
+import { drawChest, drawCrab, drawTurtle, onPictures, specsOn } from './pictures';
 import { createWriting } from './writing';
 import { createShade, drawPlant, type Plant } from './plants';
 import { castleHeight, castleWidth, createPainter, KINDS, place, TALLEST, type Castle, type Ground } from './castle';
@@ -105,7 +105,7 @@ export function startBeach(root: HTMLElement) {
   const born = new WeakMap<Castle, number[]>(), sinking = new WeakMap<object, number>(), store = new WeakMap<Castle, number>(), falling = new WeakMap<Castle, number>();
 
   type Hold = 'sand' | 'sea' | 'bit' | 'palm' | 'boat' | 'turtle' | 'ball' | Toy;
-  let hand: { what: Hold; x: number; y: number; fromX: number; fromY: number; vx: number; at: number; since: number; moved: boolean; offX: number; offY: number; bit: Bit | null; touch: Castle | null; hit: number; press: boolean; over: Toy | undefined; grab: number; riders: Bit[] } | null = null;
+  let hand: { what: Hold; specs: boolean; x: number; y: number; fromX: number; fromY: number; vx: number; at: number; since: number; moved: boolean; offX: number; offY: number; bit: Bit | null; touch: Castle | null; hit: number; press: boolean; over: Toy | undefined; grab: number; riders: Bit[] } | null = null;
 
   // The chest that holds the map. A real button lies over it, so it works with a keyboard and a finger too.
   const button = root.parentElement!.querySelector<HTMLElement>('[data-chest]')!, map = root.parentElement!.querySelector<HTMLDialogElement>('#map')!;
@@ -170,7 +170,7 @@ export function startBeach(root: HTMLElement) {
   const newBit = (kind: BitKind, u: number, v: number, up = 0): Bit => ({ kind, u, v, up, fall: 0, on: null, dx: 0, dy: 0, tint: 0, size: 1, rest: 0, placed: false, at: -9, go: [0, 0] });
   function startBits() {
     const { x, y, s } = palms()[1]!, foot = (y + 8 * s - ground.top) / (ground.bottom - ground.top);
-    return [...LOOSE[isPhone() ? 'phone' : 'wide'].map((b) => newBit(...b)), newBit('coconut', (x + 30 * s) / width, foot), newBit('coconut', (x + 45 * s) / width, foot + 0.012), newBit('glasses', kept.mat.u + (30 * place(ground, 0, kept.mat.v).s) / width, kept.mat.v + 0.01)];
+    return [...LOOSE[isPhone() ? 'phone' : 'wide'].map((b) => newBit(...b)), newBit('coconut', (x + 30 * s) / width, foot), newBit('coconut', (x + 45 * s) / width, foot + 0.012), ...(wears ? [] : [newBit('glasses', kept.mat.u + (30 * place(ground, 0, kept.mat.v).s) / width, kept.mat.v + 0.01)])];
   }
   /** Where a small thing is: `y` is the ground below it, and `up` how high above that it sits. */
   function bitPlace(b: Bit) {
@@ -333,12 +333,14 @@ export function startBeach(root: HTMLElement) {
   const inWater = (y: number) => y < (SHORE + 0.012) * height;
   /** Whether a wave has come up over this part of the sand. */
   const afloat = (y: number) => tideAt >= 0 && y < (SHORE + 0.02 + tideNow() * (1.12 - SHORE)) * height;
+  /** How far down the turtle goes, so it never sits on the links at the foot of the page. */
+  const aboveFoot = () => Math.min(ground.bottom, height - 74);
   /** Where the turtle may wander: by the palms, or near where it was put, and never over the words. */
   function range(t: NonNullable<typeof turtle>) {
     if (t.at === 'home') return home();
     const s = ground.unit, a = writing.area;
     if (t.at === 'sea') return { left: Math.max(20, t.midX - 110 * s), right: Math.min(width - 20, t.midX + 110 * s), top: Math.max((HORIZON + 0.035) * height, t.midY - 16 * s), bottom: Math.min((SHORE - 0.01) * height, t.midY + 16 * s) };
-    const r = { left: Math.max(24, t.midX - 90 * s), right: Math.min(width - 24, t.midX + 90 * s), top: Math.max(ground.top, t.midY - 26 * s), bottom: Math.min(ground.bottom, t.midY + 26 * s) };
+    const r = { left: Math.max(24, t.midX - 90 * s), right: Math.min(width - 24, t.midX + 90 * s), top: Math.max(ground.top, t.midY - 26 * s), bottom: Math.min(aboveFoot(), t.midY + 26 * s) };
     if (t.midX > a.right) r.left = Math.min(t.midX, Math.max(r.left, a.right + 50 * s)); else if (t.midY > a.bottom) r.top = Math.min(t.midY, Math.max(r.top, a.bottom + 38 * s)); else r.bottom = Math.max(t.midY, Math.min(r.bottom, a.top - 4));
     return r;
   }
@@ -356,11 +358,11 @@ export function startBeach(root: HTMLElement) {
     const n = greeted++;
     if (n === 0) { talk('Hi! There is a little bit of Liz in me.'); return; }
     const ideas = [
-      'Can I live in the castle? Put me inside!',
+      kept.castles.some((k) => !k.worn) ? 'I want to go to the castle. Can you take me there?' : 'Build me a castle? I want to live in one.',
       'One day, Liz wants to live like a turtle on a beach.',
       'No rush. The sea will still be there.',
       'Carry me to the chest. I know what is inside.',
-      wears ? 'Do I look cool? Shake me to get the sunglasses back.' : 'See the sunglasses on the mat? I would look great in them.',
+      wears ? 'Do I look cool? Tap the glasses to take them off.' : 'See the sunglasses on the mat? I would look great in them.',
       'I carry my home with me. Very handy.',
       'Drop me on the stick. I can draw!',
       'Put a few shells in a row. I always follow them.',
@@ -383,13 +385,20 @@ export function startBeach(root: HTMLElement) {
     Object.assign(t, { at: 'sand', castle: null, x: at.x, y: at.y, midX: at.x, midY: at.y, a: Math.PI / 2, toX: 0 });
     puff(at.x, at.y, 10, 50); talk(words);
   }
-  /** Puts the sunglasses on the turtle. */
-  function wear(b: Bit) { bits = bits.filter((o) => o !== b); wears = b; scattered = true; talk('How do I look?'); chirp(); }
-  /** Shaken hard, it loses them again. */
+  /** Puts the sunglasses on the turtle. They stay on, through a wave too, until someone takes them off. */
+  function wear(b: Bit) { bits = bits.filter((o) => o !== b); wears = b; scattered = true; talk('How do I look? Tap the glasses to take them off.'); chirp(); }
+  /** Whether a point is on the sunglasses it wears. */
+  function specsAt(x: number, y: number) {
+    if (!wears || !turtle || turtle.asleep || turtle.at === 'castle' || turtle.at === 'bucket') return false;
+    const s = turtleSize(turtle.y), at = specsOn(s, turtle.a);
+    return !!at && Math.hypot(x - turtle.x - at[0], y - turtle.y - at[1]) < Math.max(18, 12 * s);
+  }
+  /** Takes them off again. They come away into the hand, or, for a tap, drop on the sand beside it. */
   function unwear() {
-    if (!wears || !turtle) return;
-    const at = clearSand(turtle.x + 30 * ground.unit, Math.max(turtle.y, ground.top));
-    bits.push(Object.assign(wears, { on: null, u: at.x / width, v: upTo(at.y), up: 26 * ground.unit, fall: 0, placed: true, go: [0, 0] })); wears = null;
+    const b = wears!, t = turtle!, foot = Math.max(t.y, ground.top);
+    Object.assign(b, { on: null, u: t.x / width, v: upTo(foot), up: 0, fall: 0, placed: true, go: [0, 0] });
+    bits.push(b); wears = null; scattered = true; t.toX = 0; t.trail = null; t.rest = Math.max(t.rest, clock + 2.5);
+    return b;
   }
   /** Works out a way to go with a tool from where the turtle stands, over open sand. Null if there is no room. */
   function plan(toy: Chore['toy'], x: number, y: number): Chore | null {
@@ -469,13 +478,13 @@ export function startBeach(root: HTMLElement) {
     if (it && !it.worn) {
       const p = place(ground, it.u, it.v);
       Object.assign(t, { at: 'castle', castle: it, taps: 0, x: p.x, y: p.y, midX: p.x, midY: p.y, a: -Math.PI / 2, mark: clock });
-      puff(p.x, p.y, 10, 40); say('Can I live in the castle? I am moving in!'); return;
+      puff(p.x, p.y, 10, 40); say('I am going inside!'); return;
     }
     const w = writing.area, greets = x > w.left - 30 * s && x < w.right + 30 * s && y > w.top - 24 * s && y < w.bottom + 30 * s, box = chestPlace(), opens = Math.abs(x - box.x) < 66 * box.s && y > box.y - 70 * box.s && y < box.y + 30 * box.s;
     if (writing.over(x, y) || (greets && !opens)) { if (w.right - x < w.bottom - y) x = w.right + 60 * s; else y = w.bottom + 40 * s; }
     if (opens) { x = box.x + 74 * box.s; y = box.y; }
     if (it) { const p = place(ground, it.u, it.v), gap = castleWidth(it, p.s) * 0.5 + 34 * p.s; x = p.x + (p.x + gap > width - 30 ? -gap : gap); y = p.y + 10 * p.s; }
-    Object.assign(t, { at: 'sand', x: clamp(x, 24, width - 24), y: clamp(y, ground.top, ground.bottom) });
+    Object.assign(t, { at: 'sand', x: clamp(x, 24, width - 24), y: clamp(y, ground.top, aboveFoot()) });
     t.midX = t.x; t.midY = t.y;
     if (mat) t.rest = clock + 9;
     puff(t.x, t.y, 10, 50);
@@ -951,7 +960,7 @@ export function startBeach(root: HTMLElement) {
     kept.castles = kept.castles.filter((k) => clock - (sinking.get(k) ?? Infinity) < 1.1);
     bits = bits.filter((b) => bitPlace(b).y >= line);
     // The sea goes out and leaves everything where it was at first
-    if (since() > IN + 0.3 + OUT) { tideAt = -1; bits = startBits(); scattered = false; wears = null; }
+    if (since() > IN + 0.3 + OUT) { tideAt = -1; bits = startBits(); scattered = false; }
   }
   /** Whether something this wide can lie at a point, clear of the words and of everything else on the beach. */
   function roomy(x: number, y: number, r: number) {
@@ -1028,7 +1037,7 @@ export function startBeach(root: HTMLElement) {
     if (tideAt >= 0) return;
     putBack(); full = water = 0; spill = tipping = filling = null; caught = []; prints = []; ink = []; healing = null; inkAt = -1; gentle = false;
     said.textContent = 'The tide comes in and clears the beach.';
-    if (still.matches) { kept.castles = []; bits = startBits(); scattered = false; wears = null; sand.wash(height, 1); refresh(); } else tideAt = clock;
+    if (still.matches) { kept.castles = []; bits = startBits(); scattered = false; sand.wash(height, 1); refresh(); } else tideAt = clock;
   }
   const sail = () => boatAtSea(width, HORIZON * height, SHORE * height, clamp(ground.unit, 0.6, 1.2), isPhone(), clock);
   const boatAt = (x: number, y: number) => { const b = sail(), up = b.y - y; return Math.abs(x - b.x) < Math.max(26, 32 * b.s) && up > -10 && up < (b.yacht ? 38 : 66) * b.s; };
@@ -1062,7 +1071,8 @@ export function startBeach(root: HTMLElement) {
   front.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || (tideAt >= 0 && !gentle) || hand) return;
     const { x, y } = where(e);
-    let kind = what(x, y);
+    let kind = what(x, y), specs: Bit | null = null;
+    if (!inHand && specsAt(x, y)) { specs = unwear(); kind = 'bit'; }
     if (!inHand && crabAt(x, y)) { crab!.quick = true; crab!.way = [{ x: crab!.x, y: (SHORE + 0.005) * height, wait: 0 }]; said.textContent = 'The crab hurries back to the sea.'; return; }
     if (!inHand && turtle?.castle && kind === 'sand' && castleAt(x, y) === turtle.castle) { knockKnock(); refresh(); return; }
     // With the bucket in the hand, a tap on a shell collects it
@@ -1076,9 +1086,9 @@ export function startBeach(root: HTMLElement) {
     gathered = false;
     if (kind === 'palm') { shakePalm(palmAt(x, y)); refresh(); return; }
     if (kind === 'bit') {
-      bit = bitAt(x, y)!;
+      bit = specs ?? bitAt(x, y)!;
       const p = bitPlace(bit);
-      offX = p.x - x; offY = p.y - p.up - y;
+      if (specs) offY = FLOAT(); else { offX = p.x - x; offY = p.y - p.up - y; }
       scattered = true;
     }
     if (kind === 'boat') { rung = clock; bell(); const b = sail(); if (!still.matches) stir(b.x, b.y, 0.6); said.textContent = 'The boat rings its bell.'; refresh(); return; }
@@ -1095,7 +1105,7 @@ export function startBeach(root: HTMLElement) {
     if (kind === 'sand' && !castleAt(x, y)) {
       dent(x, y);
     }
-    hand = { what: kind, x: x + offX, y: y + offY, fromX: x + offX, fromY: y + offY, vx: 0, at: performance.now(), since: clock, moved: false, offX, offY, bit, touch: null, hit: -9, press, over, grab: clock, riders: kind === 'mat' ? bits.filter((b) => { const p = bitPlace(b); return !b.on && onMat(p.x, p.y); }) : [] };
+    hand = { what: kind, specs: !!specs, x: x + offX, y: y + offY, fromX: x + offX, fromY: y + offY, vx: 0, at: performance.now(), since: clock, moved: false, offX, offY, bit, touch: null, hit: -9, press, over, grab: clock, riders: kind === 'mat' ? bits.filter((b) => { const p = bitPlace(b); return !b.on && onMat(p.x, p.y); }) : [] };
     if (kind !== 'sand' && kind !== 'sea' && kind !== 'bit' && kind !== 'turtle' && kind !== 'ball') { const p = place(ground, kept[kind].u, kept[kind].v); hand.touch = castleAt(p.x, p.y) ?? null; }
     front.setPointerCapture(e.pointerId);
     front.style.cursor = kind === 'sea' ? 'default' : 'grabbing';
@@ -1132,7 +1142,7 @@ export function startBeach(root: HTMLElement) {
     const now = performance.now(), dt = Math.max(0.004, (now - hand.at) / 1000), dx = x - hand.x, dy = y - hand.y, l = Math.hypot(dx, dy) || 1, far = Math.hypot(dx, dy);
     if (hand.what === 'turtle') {
       // Swung to and fro too often, it gets dizzy
-      if (hand.vx * dx < -900 && ++dizzy === 7) { say(wears ? 'Whoa! My sunglasses!' : "I'm getting dizzy!"); unwear(); }
+      if (hand.vx * dx < -900 && ++dizzy === 7) { say("I'm getting dizzy!"); }
       hand.vx += (dx / dt - hand.vx) * 0.35;
       if (hand.moved) { turtle!.x = clamp(x, 16, width - 16); turtle!.y = clamp(y, (HORIZON + 0.03) * height, height - 20); }
       hand.x = x; hand.y = y; hand.at = now; if (far > 1.5) hand.since = clock;
@@ -1293,6 +1303,7 @@ export function startBeach(root: HTMLElement) {
     // Another tool lies there: the hand takes that one, and this one goes back
     if (h.press && !h.moved && h.over) { putBack(); inHand = h.over; laid = kept[h.over]; touched.add(h.over); said.textContent = `The ${h.over} is in your hand.`; refresh(); return; }
     if (h.bit) {
+      if (h.specs && !h.moved) { const at = clearSand(turtle!.x + 34 * ground.unit, Math.max(turtle!.y, ground.top)); Object.assign(h.bit, { u: at.x / width, v: upTo(at.y), up: 22 * ground.unit }); say('Okay, no glasses.'); chirp(); }
       if (!h.moved) { refresh(); return; }
       // Given to the turtle, the sunglasses go on, and it says thank you for anything else
       const gift = turtle && (turtleAt(h.x, h.y) || turtleAt(h.x, h.y - FLOAT()));

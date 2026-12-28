@@ -4,6 +4,7 @@
 import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
 import { existsSync } from 'node:fs';
+import type { ImageMetadata } from 'astro';
 import back from '../assets/treasure/back.webp';
 import front from '../assets/treasure/front.webp';
 import mid from '../assets/treasure/mid.webp';
@@ -18,16 +19,18 @@ import mask from '../assets/treasure/mask.webp';
 import spoon from '../assets/treasure/spoon.webp';
 /** The titles of work that is not public yet. The file stays on this computer, so without it the plain wording below is shown. */
 const own = Object.values(import.meta.glob<Record<string, { name: string }>>('../data/unreleased.json', { eager: true, import: 'default' }))[0] ?? {};
-/** What lies in the gold, from the back to the front: what it is, where and when it was made, and where to see it. The things at the `rear` have more of the gold in front of them. `at` is the middle, the foot and the width, in shares of the picture, and how far it leans. */
-const things = [
-  { id: 'spoon', art: spoon, name: 'Tremor Control Spoon', link: 'https://github.com/CLiz17/tremor-control-spoon-v1', rear: true, at: [38.6, 53.2, 6.6, 5] },
-  { id: 'magnifier', art: magnifier, name: 'Infrastructure alerting', side: 'Accenture, Aug 2024 – Present', rear: true, at: [70, 56.5, 11.5, 7] },
-  { id: 'letter', art: letter, name: 'Resume', link: '/resume.pdf', rear: true, at: [59, 52.5, 18, 6] },
-  { id: 'mask', art: mask, name: 'Deepfake detection', side: 'IPTIF, IIT Palakkad, Jun 2023 – May 2024', link: 'https://github.com/CLiz17/densenet-deepfake', at: [51, 55.8, 20.5, -5] },
-  { id: 'camera', art: camera, name: 'Beyond IntelliSystem', side: 'Kerala Police Cyberdome, HacKP 2024', at: [64.5, 58.6, 14.5, 5] },
-  { id: 'coin', art: coin, name: 'Azure cost advisor', side: 'Accenture, Aug 2024 – Present', at: [74, 59.5, 9, 8] },
-  { id: 'map', art: map, name: 'Experience map', side: 'Kerala Police Cyberdome, Freelance, Accenture', at: [31.5, 59.5, 8, -9] },
-].map((t) => ({ ...t, ...own[t.id] })).filter((t) => t.id !== 'letter' || existsSync('public/resume.pdf'));
+/** What lies in the gold, from the back to the front: what it is, where and when it was made, one line on what it does, and where to see it. The things at the `rear` have more of the gold in front of them. `at` is the middle, the foot and the width, in shares of the picture, and how far it leans. */
+interface Thing { id: string; art: ImageMetadata; name: string; also?: string; side?: string; about: string; links?: [string, string][]; rear?: boolean; at: number[] }
+const all: Thing[] = [
+  { id: 'map', art: map, name: 'Voyage', also: 'Experience', about: 'Click to view the map', rear: true, at: [34, 50.5, 6.6, -5] },
+  { id: 'spoon', art: spoon, name: 'Tremor Control Spoon', about: 'A spoon that steadies hand tremor for Parkinson’s patients.', links: [['Check out the project', 'https://github.com/CLiz17/tremor-control-spoon-v1'], ['See the demo video', 'https://youtu.be/UNjFe0RsDr0']], rear: true, at: [41.6, 50.6, 6, 4] },
+  { id: 'magnifier', art: magnifier, name: 'Infrastructure Alerting', side: 'Accenture, Aug 2024 – Present', about: 'Checks cloud infrastructure for unplanned changes and alerts the team.', rear: true, at: [68, 50.5, 10.5, 5] },
+  { id: 'letter', art: letter, name: 'The Captain’s Letter', also: 'Resume', about: 'My whole story on one page.', links: [['Break the seal and read it', '/resume.pdf']], at: [33, 56.5, 12.5, -5] },
+  { id: 'mask', art: mask, name: 'Deepfake Detection System', side: 'IIT Palakkad, Jun 2023 – May 2024', about: 'My B.Tech capstone project.', links: [['Check out the project', 'https://github.com/CLiz17/densenet-deepfake']], at: [50.3, 54.6, 14, -3] },
+  { id: 'camera', art: camera, name: 'Beyond IntelliSystem', side: 'Kerala Police Cyberdome, HacKP 2024', about: 'Finds faces and reads number plates in live CCTV feeds.', at: [61.8, 56.8, 11.2, 3] },
+  { id: 'coin', art: coin, name: 'Azure Cost Advisor', side: 'Accenture, Aug 2024 – Present', about: 'Finds wasted cloud spend and suggests fixes.', at: [70.8, 57.6, 7.6, 8] },
+];
+const things = all.map((t) => ({ ...t, ...own[t.id] })).filter((t) => t.id !== 'letter' || existsSync('public/resume.pdf'));
 const places = [
   { name: 'Kerala Police Cyberdome', side: 'Jun 2020 – May 2024', about: 'Software Engineer', wide: [18, 61.2], tall: [31, 26.6] },
   { name: 'Freelance', side: '2020 – Present', about: 'Engineer and Growth Consultant', wide: [49.5, 37.3], tall: [70, 39.3] },
@@ -47,13 +50,13 @@ const ways = [
     <div class="scene">
       <img src={back.src} width={back.width} height={back.height} alt="" loading="lazy" />
       {[true, false].map((rear) => <>
-      {things.filter((t) => !!t.rear === rear).map((t) => <button type="button" class:list={['thing', t.id]} data-tells={t.id} aria-label={t.name} style={`left:${t.at[0]}%;bottom:${100 - t.at[1]!}%;width:${t.at[2]}%;--lean:${t.at[3]}deg`}><img src={t.art.src} width={t.art.width} height={t.art.height} alt="" loading="lazy" /></button>)}
+      {things.filter((t) => !!t.rear === rear).map((t) => <button type="button" class:list={['thing', t.id]} data-tells={t.id} aria-label={t.also ? `${t.name} (${t.also})` : t.name} style={`left:${t.at[0]}%;bottom:${100 - t.at[1]!}%;width:${t.at[2]}%;--lean:${t.at[3]}deg`}><img src={t.art.src} width={t.art.width} height={t.art.height} alt="" loading="lazy" /></button>)}
       <img class="gold" src={(rear ? mid : front).src} width={front.width} height={front.height} alt="" loading="lazy" />
       </>)}
     </div>
     <div class="tag" aria-live="polite">
       <p data-note="">Pick something.</p>
-      {things.map((t) => <p data-note={t.id} hidden><b>{t.name}</b>{t.side && <i>{t.side}</i>}{t.link && <a href={t.link} target="_blank" rel="noopener">{t.id === 'letter' ? 'Read it' : 'See the project'}</a>}</p>)}
+      {things.map((t) => <p data-note={t.id} hidden><b>{t.name}{t.also && <small> ({t.also})</small>}</b>{t.side && <i>{t.side}</i>}<span>{t.about}</span>{t.links?.map(([says, to]) => <>{' '}<a href={to} target="_blank" rel="noopener">{says}</a></>)}</p>)}
     </div>
   </div>
   <div class="chart">
@@ -61,12 +64,12 @@ const ways = [
     {ways.map((w) => <svg class:list={['way', w.id]} viewBox={w.box} aria-hidden="true">
       {w.paths.map((d, i) => <><mask id={`${w.id}${i}`} maskUnits="userSpaceOnUse" x="0" y="0" width="1600" height="1460"><path class={`run run${i + 1}`} pathLength="1" d={d} stroke="#fff" stroke-width="40" fill="none" /></mask><path d={d} mask={`url(#${w.id}${i})`} fill="none" stroke="#7d1f12" stroke-width={w.thick} stroke-dasharray={`${w.thick * 2.4} ${w.thick * 1.9}`} stroke-linecap="round" opacity=".82" /></>)}
     </svg>)}
-    <p class="title">Experience map</p>
+    <p class="title">Voyage <small>(Experience)</small></p>
     {places.map((p, i) => <button type="button" class:list={['place', `land${i + 1}`]} data-tells={p.name} data-name={p.name} data-about={p.about} style={put(p)}><b>{p.name}</b><i>{p.side}</i></button>)}
     {inside.map((p) => <button type="button" class="place inside land3" data-tells={`on-${p.id}`} style={put(p)}><i>{p.name.split(':')[0]}</i></button>)}
     <div class="story" aria-live="polite">
       {places.map((p) => <p data-note={p.name} hidden><b>{p.name}</b><span>{p.about}</span><i>{p.side}</i></p>)}
-      {inside.map((p) => <p data-note={`on-${p.id}`} hidden><b>{p.name}</b><i>{p.side}</i></p>)}
+      {inside.map((p) => <p data-note={`on-${p.id}`} hidden><b>{p.name}</b><span>{p.about}</span><i>{p.side}</i></p>)}
     </div>
     <button type="button" class="back">‹ Back to the chest</button>
   </div>
@@ -84,23 +87,25 @@ const ways = [
   :global(body:has(#map[open]) #theme) { visibility: hidden; }
   img { display: block; width: 100%; height: auto; -webkit-user-drag: none; user-select: none; }
 
-  .chest { width: min(46rem, 100vw - 1rem, (100dvh - 9.5rem) * 1.1538); animation: rise .5s cubic-bezier(.2, 1.3, .4, 1); }
+  .chest { width: min(46rem, 100vw - 1rem, (100dvh - 9.5rem) * 1.12); animation: rise .5s cubic-bezier(.2, 1.3, .4, 1); }
   @keyframes rise { from { transform: translateY(40px) scale(.86); opacity: 0; } }
-  .scene { position: relative; aspect-ratio: 1500 / 1300; & > img { position: absolute; inset: 0; } }
+  /* The picture has room all round the chest, which is let run out of the box so the chest itself is large */
+  .scene { position: relative; width: 124%; margin: -10% -12% -8%; aspect-ratio: 1500 / 1300; & > img { position: absolute; inset: 0; } }
   .scene .gold { pointer-events: none; }
   .thing {
-    position: absolute; translate: -50% 0; cursor: pointer; transform-origin: 50% 100%; transform: rotate(var(--lean)); transition: filter .3s; filter: drop-shadow(0 4px 5px rgb(20 8 0 / .6));
+    position: absolute; translate: -50% 0; cursor: pointer; transform-origin: 50% 100%; transform: rotate(var(--lean)); transition: filter .3s; filter: brightness(1.1) saturate(1.06) drop-shadow(0 0 1px rgb(20 8 0 / .8)) drop-shadow(0 4px 6px rgb(20 8 0 / .7));
     /* It stays where it lies in the gold, and only catches the light */
-    &:is(:hover, :focus-visible, .on) { filter: brightness(1.18) drop-shadow(0 0 9px rgb(255 214 120 / .85)); }
+    &:is(:hover, :focus-visible, .on) { filter: brightness(1.24) drop-shadow(0 0 9px rgb(255 214 120 / .85)); }
   }
   .tag {
     width: min(29rem, 94%); min-height: 6.4rem; margin: -.4rem auto 0; padding: .7rem 1rem; display: grid; place-items: center; text-align: center; font: 400 17px/1.3 "IM Fell English", Georgia, serif; text-wrap: balance;
     position: relative; isolation: isolate; filter: drop-shadow(0 6px 8px rgb(0 0 0 / .4));
     &::before { content: ""; position: absolute; inset: -.6rem -.8rem; z-index: -1; border: 10px solid transparent; background: #dcbc82 padding-box; border-radius: 3px; clip-path: polygon(1% 6%, 9% 2%, 18% 7%, 31% 1%, 44% 5%, 58% 2%, 71% 6%, 86% 1%, 99% 5%, 98% 27%, 100% 48%, 97% 71%, 99% 95%, 88% 99%, 74% 95%, 61% 100%, 47% 96%, 33% 99%, 19% 95%, 8% 99%, 1% 94%, 3% 70%, 0 49%, 2% 26%); }
-    & b { display: block; font: 400 1.35em/1.1 "IM Fell English", Georgia, serif; } & i { display: block; font-size: .92em; color: #5e3a1c; }
+    & b { display: block; font: 400 1.35em/1.1 "IM Fell English", Georgia, serif; } & :is(i, span) { display: block; } & :is(i, span, a) { font-size: max(13px, .82em); } & i { color: #5e3a1c; } & small { font-size: .74em; color: #6b4423; }
   }
   [data-note=""] { font: italic 400 1.35em/1.2 "IM Fell English", Georgia, serif; color: #6b4423; }
-  a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; display: inline-block; margin: 0 .5em; }
+  .title small { font-size: .7em; }
 
   .chart {
     --ratio: 1600 / 1000;
@@ -109,7 +114,7 @@ const ways = [
   }
   @keyframes unroll { from { clip-path: inset(0 50%); } to { clip-path: inset(0 -2%); } }
   .way.t { display: none; }
-  .title { position: absolute; left: 50%; top: 9.5%; translate: -50% -50%; white-space: nowrap; font: 400 2.7cqw/1 "IM Fell English", Georgia, serif; }
+  .title { position: absolute; left: 50%; top: 9.5%; translate: -50% -50%; white-space: nowrap; font: 400 2.6cqw/1 "IM Fell English", Georgia, serif; }
   /* The way is walked one place at a time: the line runs on, and then the place comes up */
   .run { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.2s linear; }
   .place { opacity: 0; visibility: hidden; transition: opacity 1s; }
@@ -123,7 +128,7 @@ const ways = [
   }
   .place b { max-width: 7.2em; white-space: normal; text-wrap: balance; }
   .inside { width: 13.5%; padding-inline: 0; white-space: normal; padding-top: 5.2cqw; margin-top: -2.6cqw; & i { font-style: italic; line-height: 1.05; text-wrap: balance; } }
-  .story { position: absolute; left: 36.5%; right: 25.5%; bottom: 7.5%; height: 18%; display: grid; place-items: center; text-align: center; text-wrap: balance; font: 400 clamp(12.5px, 1.65cqw, 17.5px)/1.22 "IM Fell English", Georgia, serif; & b { font: 400 1.35em/1.1 "IM Fell English", Georgia, serif; } & :is(b, i, span) { display: block; } & i { font-style: normal; color: #6b4423; } }
+  .story { position: absolute; left: 36.5%; right: 25.5%; bottom: 7.5%; height: 18%; display: grid; place-items: center; text-align: center; text-wrap: balance; font: 400 clamp(12.5px, 1.65cqw, 17.5px)/1.22 "IM Fell English", Georgia, serif; & b { font: 400 1.35em/1.1 "IM Fell English", Georgia, serif; } & :is(b, i, span) { display: block; } & :is(i, span) { font-size: max(12px, .84em); } & i { font-style: normal; color: #6b4423; } }
   .back { position: absolute; left: 5%; top: 7.5%; min-height: 40px; padding: 0 .4rem; cursor: pointer; font: italic 400 clamp(15px, 1.9cqw, 20px)/1 "IM Fell English", Georgia, serif; color: #5a3719; &:hover { color: #2b1408; } }
   :focus-visible { outline-color: #f0c56a; outline-offset: 3px; }
   @media (max-width: 639px) {
@@ -134,7 +139,12 @@ const ways = [
     .story { left: 9%; right: 9%; bottom: 5%; height: 15%; font-size: 3.9cqw; }
     .back { left: 8%; top: 4.2%; font-size: 4.6cqw; }
   }
-  @media (max-height: 520px) { .tag { min-height: 4.2rem; padding: .3rem .8rem; font-size: 14px; margin-top: 0; } .chest { width: min(100vw - 1.5rem, (100dvh - 5.5rem) * 1.1538); } }
+  /* On a phone held sideways, the words go beside the chest */
+  @media (max-height: 520px) {
+    .chest { display: flex; align-items: center; justify-content: center; width: 100vw; padding-right: 2.5rem; }
+    .scene { flex: none; width: 122dvh; margin: -14dvh -23dvh -16dvh -24dvh; }
+    .tag { flex: 0 1 17rem; width: auto; margin: 0; padding: .4rem .6rem; font-size: 15px; z-index: 1; }
+  }
   @media (prefers-reduced-motion: reduce) { .chest, .chart { animation: none !important; } .thing, .place, .run { transition: none; } }
   @media (scripting: none) { [data-chest] { display: none; } }
 </style>
