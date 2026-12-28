@@ -7,7 +7,8 @@ export const KINDS = ['keep', 'spires', 'fort', 'drip'] as const;
 export interface Castle { u: number; v: number; stage: number; kind: (typeof KINDS)[number]; worn?: boolean }
 export const TALLEST = 4;
 
-export interface Ground { width: number; top: number; bottom: number; unit: number }
+/** `horizon` and `shore` are where the sea ends and begins, in pixels from the top. */
+export interface Ground { width: number; top: number; bottom: number; unit: number; horizon: number; shore: number }
 /** How a castle looks right now: `grow` per stage (0 to 1), and `sink` as the tide takes it. */
 export interface Pose { grow: (stage: number) => number; sink: number }
 
@@ -15,11 +16,12 @@ type Rgb = [number, number, number];
 const mix = (a: Rgb, b: Rgb, k: number) => a.map((v, i) => v + (b[i]! - v) * k) as Rgb;
 const css = (c: Rgb, alpha = 1) => `rgb(${c.map((v) => Math.round(v)).join(' ')} / ${alpha})`;
 
-export const place = (g: Ground, u: number, v: number) => ({
-  x: u * g.width,
-  y: g.top + v * (g.bottom - g.top),
-  s: g.unit * (0.72 + 0.38 * v),
-});
+/** How small things look out at sea: 1 at the water's edge, and about a tenth of that beside the boats. */
+export const farOut = (g: Ground, y: number) => Math.min(1, Math.max(0.12, (y - g.horizon) / (g.shore - g.horizon))) ** 1.8;
+export const place = (g: Ground, u: number, v: number) => {
+  const y = g.top + v * (g.bottom - g.top);
+  return { x: u * g.width, y, s: g.unit * (0.72 + 0.38 * v) * farOut(g, y) };
+};
 export const castleHeight = (k: Castle, s: number) => (k.stage > 1 ? { keep: 104, fort: 100, spires: 120, drip: 106 } : { keep: 62, fort: 52, spires: 78, drip: 70 })[k.kind] * s;
 export const castleWidth = (k: Castle, s: number) => (k.stage > 2 ? 190 : 78) * s;
 

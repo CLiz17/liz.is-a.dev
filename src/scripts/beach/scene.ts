@@ -286,7 +286,9 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
   for (int i = 0; i < 10; i++) {
     vec4 p = drops[i];
     if (p.w <= 0.) continue;
-    float squash = mix(4.5, 2.4, t), r = length((q - p.xy) * vec2(1., squash)) + slope * 5.;
+    // Smaller the further out they are
+    float away = mix(.22, 1., pow(clamp((p.y / size.y - horizon) / (shore - horizon), 0., 1.), 1.8));
+    float squash = mix(4.5, 2.4, t), r = length((q - p.xy) * vec2(1., squash)) / away + slope * 5.;
     ring += (1. - smoothstep(1.5, 4., abs(r - 6. - p.z * 52.))) * exp(-p.z * 1.5) * p.w;
     bloom += exp(-r * r / (260. + p.z * 2600.)) * exp(-p.z * 1.25) * p.w;
   }
