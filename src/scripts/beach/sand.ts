@@ -1,9 +1,13 @@
 // The sand as a grid of heights. It can be dug and heaped, and slides until it lies at rest.
 
 const CELL = 4, LOW = -24, HIGH = 98, DRY = 4; // seconds until poured water has dried
-const FULL = 21, STAYS = 40; // how high water stands in a trench, and the seconds until the deepest part is dry
+const FULL = 21, STAYS = 65; // how high water stands in a trench, and the seconds until the deepest part is dry
+const START = 9, RISES = 11; // where it begins, down at the bottom, and how fast it comes up
 /** Neighbours to slide towards: across, down, and both diagonals, with how steep each may get. */
 const SLIDES = [[1, 0, 3.0], [0, 1, 4.8], [1, 1, 5.6], [-1, 1, 5.6]] as const;
+
+/** How much each cell counts towards the edge of standing water, which makes the edge a smooth line. */
+const ROUND = [0.1, 0.24, 0.32, 0.24, 0.1];
 
 export type Sand = ReturnType<typeof createSand>;
 
@@ -15,6 +19,7 @@ export function createSand(width: number, top: number, bottom: number) {
   let wet = false;
   // Water standing in what has been dug, as its height above the lowest it can be, and how far it has still to run
   const pool = new Float32Array(cols * rows);
+  const rising = new Uint8Array(cols * rows);
   let pools = false, flow: number[] = [], seen = new Set<number>(), left = 0;
   // Uneven grip, so heaps come out lumpy rather than as perfect cones
   const grip = Float32Array.from(high, () => 0.86 + Math.random() * 0.28);
@@ -47,10 +52,11 @@ export function createSand(width: number, top: number, bottom: number) {
     },
     /** Lets water run into a trench near a point, over at most `cells`. Returns false if nothing is dug there. */
     flood(x: number, y: number, r: number, cells: number) {
-      let start = -1, near = Infinity;
-      each(x, y, r, (i) => { const d = Math.hypot((i % cols) * CELL - x, Math.floor(i / cols) * CELL + top - y); if (high[i]! < -4.5 && d < near) { near = d; start = i; } });
-      if (start < 0) return false;
-      flow = [start]; seen = new Set(flow); left = cells;
+      // Everything dug within reach of the splash takes water, the nearest first
+      const near: [number, number][] = [];
+      each(x, y, r, (i) => { if (high[i]! < -4.5) near.push([i, Math.hypot((i % cols) * CELL - x, Math.floor(i / cols) * CELL + top - y)]); });
+      if (!near.length) return false;
+      flow = near.sort((a, b) => a[1] - b[1]).map(([i]) => i); seen = new Set(flow); left = cells;
       return true;
     },
     /** Pours sand on, in a mound. */
@@ -110,14 +116,22 @@ export function createSand(width: number, top: number, bottom: number) {
         for (let n = Math.ceil(dt * 900); n > 0 && flow.length && left > 0; n--) {
           const i = flow.shift()!, col = i % cols;
           if (high[i]! > -4) continue;
-          pool[i] = FULL; left--; pools = true;
+          if (pool[i]! < START) pool[i] = START; rising[i] = 1; left--; pools = true;
           for (const b of [col > 0 ? i - 1 : -1, col < cols - 1 ? i + 1 : -1, i - cols, i + cols]) if (b >= 0 && b < pool.length && !seen.has(b)) { seen.add(b); flow.push(b); }
         }
         if (left <= 0) flow = [];
       }
       if (pools && dt > 0) {
         pools = false; changed = true;
-        for (let i = 0; i < pool.length; i++) if (pool[i]! > 0) { pool[i] = Math.max(0, pool[i]! - (dt * FULL) / STAYS); pools = true; }
+        for (let i = 0; i < pool.length; i++) if (pool[i]! > 0) {
+          if (rising[i]) { pool[i]! += dt * RISES; if (pool[i]! >= FULL) { pool[i] = FULL; rising[i] = 0; } }
+          else {
+            // The sand it draws back from is left wet for a moment
+            const was = LOW + pool[i]!; pool[i] = Math.max(0, pool[i]! - (dt * FULL) / STAYS);
+            if (high[i]! < was && high[i]! >= LOW + pool[i]!) { damp[i] = 1; wet = true; }
+          }
+          pools = true;
+        }
       }
       // Water dries up within a few seconds and leaves nothing behind
       if (wet && dt > 0) {
@@ -143,8 +157,8 @@ export function createSand(width: number, top: number, bottom: number) {
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
         const a = j * cols + i, level = LOW + pool[a]!, h = Math.max(LOW, high[a]!);
         let near = 0; // how much of the ground around is under water, for a rounded edge
-        if (pools) for (let y = Math.max(0, j - 1); y <= Math.min(rows - 1, j + 1); y++) for (let x = Math.max(0, i - 1); x <= Math.min(cols - 1, i + 1); x++) { const b = y * cols + x; if (pool[b]! > 0 && high[b]! < LOW + pool[b]!) near += 1 / 9; }
-        if (near >= 0.5) { bytes[a * 4] = ((Math.max(h, level) - LOW) / 124) * 255 + 0.5; bytes[a * 4 + 1] = bytes[a * 4 + 2] = 128; bytes[a * 4 + 3] = 255 * (0.945 + (near - 0.5) * 0.11); continue; }
+        if (pools) for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { if (j + y < 0 || j + y >= rows || i + x < 0 || i + x >= cols) continue; const b = a + y * cols + x; if (pool[b]! > 0 && high[b]! < LOW + pool[b]!) near += ROUND[x + 2]! * ROUND[y + 2]!; }
+        if (near >= 0.5) { bytes[a * 4] = ((Math.max(h, level) - LOW) / 124) * 255 + 0.5; bytes[a * 4 + 1] = 128; bytes[a * 4 + 2] = 128 + Math.min(127, Math.max(0, level - high[a]!) * 8); /* how deep it is */ bytes[a * 4 + 3] = 255 * Math.min(1, 0.945 + (near - 0.5) * 0.9); continue; }
         if (h > peak) peak = h;
         const e = i < cols - 1 ? a + 1 : a, w = i > 0 ? a - 1 : a, n = j > 0 ? a - cols : a, f = j < rows - 1 ? a + cols : a;
         const across = high[e]! - high[w]!;
@@ -153,7 +167,7 @@ export function createSand(width: number, top: number, bottom: number) {
         bytes[a * 4 + 1] = slope(across / (2 * CELL)) + 0.5;
         bytes[a * 4 + 2] = slope(down / (2 * CELL)) + 0.5;
         // One channel for both: freshly moved, then damp, then standing water
-        bytes[a * 4 + 3] = 255 * Math.max(near * 1.49, damp[a]! > 0 ? 0.2 + 0.68 * damp[a]! : fresh[a]! * 0.2);
+        bytes[a * 4 + 3] = 255 * Math.max(near > 0.05 ? 0.945 + (near - 0.5) * 0.9 : 0, damp[a]! > 0 ? 0.2 + 0.68 * damp[a]! : fresh[a]! * 0.2);
       }
       this.peak = peak;
       return bytes;

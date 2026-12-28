@@ -902,7 +902,7 @@ export function startBeach(root: HTMLElement) {
 
     if (spill) {
       const part = Math.min(spill.left, still.matches ? 1 : dt / 0.3);
-      if (tip > 0.6 || still.matches) { pourWater(spill.x, spill.y, part, 1 - spill.left); spill.left -= part; water = Math.max(0, spill.left); }
+      if (tip > 0.6 || still.matches) { pourWater(spill.x, spill.y, part, 1 - spill.left); if (!still.matches && Math.floor(spill.left * 4) !== Math.floor((spill.left - part) * 4)) stir(spill.x + (Math.random() - 0.5) * 12, spill.y, 0.6); spill.left -= part; water = Math.max(0, spill.left); }
       if (spill.left <= 0) { spill = null; water = 0; }
     }
     tumble();

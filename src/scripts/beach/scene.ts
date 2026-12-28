@@ -129,7 +129,8 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   col = mix(col, wave > 0. ? pale : deep, abs(wave) * open * mix(.05, .11, near));
 
   // Dug and heaped sand, lit from the right
-  vec2 slope = (dug.yz - .5) * 2.5;
+  float pooled = smoothstep(.93, .955, dug.w);
+  vec2 slope = (dug.yz - .5) * 2.5; slope.y *= 1. - pooled; // under water it is the depth
   float facing = -slope.x * .85 + slope.y * .30 + (noise(q / 15.) - .5) * .12;
   float raised = smoothstep(2.5, 4., dug.x * 124. - 24.);
   vec3 lit = mix(vec3(1., .94, .78), vec3(.215, .245, .380), night);
@@ -180,13 +181,30 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   wetCol = mix(wetCol, mix(vec3(.20, .165, .15), vec3(.010, .013, .030), night), black);
   col = mix(col, wetCol, max(damp, shoreK * .55));
   if (left > 0. && v < most) col = mix(col, mix(vec3(1., .99, .95), vec3(.10, .42, .56), night), strand(q) * smoothstep(0., .02, most - v) * .85);
-  // Water standing in a trench, with a few pale lines drifting on it
-  float pooled = smoothstep(.93, .96, dug.w);
-  vec3 pond = mix(vec3(.345, .735, .760), vec3(.030, .150, .240), night);
-  float drift = noise(vec2(q.x * .05 + time * .16, q.y * .24 - time * .07));
-  pond = mix(pond, mix(vec3(.86, .97, .94), vec3(.16, .55, .74), night), smoothstep(.66, .72, drift) * .75);
-  pond = mix(pond, mix(vec3(.20, .58, .64), vec3(.016, .09, .16), night), smoothstep(.36, .30, drift) * .5);
-  col = mix(col, pond, pooled);
+  // Water standing in a trench: the wet sand shows through where it is shallow, and the sky lies on top, broken by small ripples
+  if (pooled > 0.) {
+    float deepK = max(dug.z - .5, 0.) * 31.9;
+    vec2 at = q * vec2(.075, .21), e = vec2(.35, 0.), go = vec2(time * .22, -time * .13);
+    vec2 tilt = vec2(noise(at + go + e) - noise(at + go - e), noise(at + go + e.yx) - noise(at + go - e.yx)) + .6 * vec2(noise(at * 2.3 - go * 1.7 + e) - noise(at * 2.3 - go * 1.7 - e), noise(at * 2.3 - go * 1.7 + e.yx) - noise(at * 2.3 - go * 1.7 - e.yx));
+    // Rings where the bucket pours into it
+    for (int i = 0; i < 10; i++) {
+      vec4 d = drops[i]; if (d.w <= 0.) continue;
+      vec2 off = (q - d.xy) * vec2(1., 2.2); float r = length(off), front = r - d.z * 46.;
+      tilt += off / max(r, 1.) * sin(front * .55) * exp(-front * front / 170.) * exp(-d.z * 1.6) * d.w * 1.5;
+    }
+    vec3 bed = mix(deep, deeper, .45 + .02 * deepK) * (1. + speck * .10);
+    float light = smoothstep(.62, .80, 1. - abs(noise(q * vec2(.09, .20) + tilt * .8 + time * .12) - .5) * 2.) * exp(-deepK * .09);
+    bed += mix(vec3(.16, .15, .10), vec3(.01, .05, .08), night) * light;
+    vec3 pond = mix(bed, mix(mix(vec3(.10, .50, .58), vec3(.26, .36, .45), dusk * .6), vec3(.012, .070, .125), night), 1. - exp(-deepK * .19));
+    vec3 above = mix(mix(vec3(.62, .86, .96), vec3(.97, .68, .55), dusk * .8), vec3(.10, .19, .33), night);
+    pond = mix(pond, above, clamp(.16 + tilt.y * .42 - tilt.x * .14, .03, .55));
+    pond += mix(vec3(1., .97, .88), vec3(.55, .70, .85), night) * smoothstep(.46, .66, tilt.x * .8 + tilt.y * .7) * .6;
+    // The wall on the side of the light throws its shade on the water, and a thin bright line runs along the edge
+    float tall = size.y - fieldTop, wall = texture2D(field, vec2((q.x + 8.) / size.x, (q.y - 3. - fieldTop) / tall)).w;
+    pond *= 1. - .30 * (1. - smoothstep(.80, .94, wall));
+    pond = mix(pond, above, (1. - smoothstep(.95, .995, dug.w)) * .45);
+    col = mix(col, pond, pooled);
+  }
 
   // Plankton left on the wet sand, and stirred up wherever the sand is moved: a soft bloom, never dots
   float bloom = smoothstep(.42, .78, fbm(vec2(u * 5. + time * .03, v * 17. - time * .05)));
