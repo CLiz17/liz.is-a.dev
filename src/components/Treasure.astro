@@ -3,7 +3,6 @@
 // The beach draws the small chest. A button lies over it.
 import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
-import { existsSync } from 'node:fs';
 import type { ImageMetadata } from 'astro';
 import back from '../assets/treasure/back.webp';
 import front from '../assets/treasure/front.webp';
@@ -22,15 +21,15 @@ const own = Object.values(import.meta.glob<Record<string, { name: string }>>('..
 /** What lies in the gold, from the back to the front: what it is, where and when it was made, one line on what it does, and where to see it. The things at the `rear` have more of the gold in front of them. `at` is the middle, the foot and the width, in shares of the picture, and how far it leans. */
 interface Thing { id: string; art: ImageMetadata; name: string; also?: string; side?: string; about: string; links?: [string, string][]; rear?: boolean; at: number[] }
 const all: Thing[] = [
-  { id: 'map', art: map, name: 'Bon Voyage Map', also: 'Experience', about: 'Click to view it', rear: true, at: [34, 50.5, 6.6, -5] },
-  { id: 'spoon', art: spoon, name: 'Tremor Control Spoon', about: 'A spoon that steadies hand tremor for Parkinson’s patients.', links: [['Check out the project', 'https://github.com/CLiz17/tremor-control-spoon-v1'], ['See the demo video', 'https://youtu.be/UNjFe0RsDr0']], rear: true, at: [41.6, 50.6, 6, 4] },
+  { id: 'map', art: map, name: 'Bon Voyage Map', also: 'Experience', about: 'Click to view it', rear: true, at: [30, 50.3, 6.6, -4] },
+  { id: 'spoon', art: spoon, name: 'Tremor Control Spoon', about: 'A spoon that steadies hand tremor for Parkinson’s patients.', links: [['Check out the project', 'https://github.com/CLiz17/tremor-control-spoon-v1'], ['See the demo video', 'https://youtu.be/UNjFe0RsDr0']], rear: true, at: [44.2, 50.6, 6, 4] },
   { id: 'magnifier', art: magnifier, name: 'Infrastructure Alerting', side: 'Accenture, Aug 2024 – Present', about: 'Checks cloud infrastructure for unplanned changes and alerts the team.', rear: true, at: [68, 50.5, 10.5, 5] },
-  { id: 'letter', art: letter, name: 'The Captain’s Letter', also: 'Resume', about: 'My whole story on one page.', links: [['Break the seal and read it', '/resume.pdf']], at: [33, 56.5, 12.5, -5] },
-  { id: 'mask', art: mask, name: 'Deepfake Detection System', about: 'B.Tech Capstone Project, IIT Palakkad', links: [['Check out the project', 'https://github.com/CLiz17/densenet-deepfake']], at: [50.3, 54.6, 14, -3] },
-  { id: 'camera', art: camera, name: 'Beyond IntelliSystem', side: 'Kerala Police Cyberdome, HacKP 2024', about: 'Finds faces and reads number plates in live CCTV feeds.', at: [61.8, 56.8, 11.2, 3] },
+  { id: 'letter', art: letter, name: 'The Captain’s Letter', also: 'Resume', about: 'My whole story on one page.', links: [['Break the seal and read it', '/liz-resume.pdf']], at: [36.4, 57.6, 13.2, -4] },
+  { id: 'mask', art: mask, name: 'Deepfake Detection System', about: 'B.Tech Capstone Project, IIT Palakkad', links: [['Check out the project', 'https://github.com/CLiz17/densenet-deepfake']], at: [51.9, 54.8, 13.6, -3] },
+  { id: 'camera', art: camera, name: 'Beyond IntelliSystem', side: 'Kerala Police Cyberdome, HacKP 2024', about: 'Finds faces and reads number plates in live CCTV feeds.', at: [62.2, 56.8, 11, 3] },
   { id: 'coin', art: coin, name: 'Azure Cost Advisor', side: 'Accenture, Aug 2024 – Present', about: 'Finds wasted cloud spend and suggests fixes.', at: [71.6, 58, 10.4, 6] },
 ];
-const things = all.map((t) => ({ ...t, ...own[t.id] })).filter((t) => t.id !== 'letter' || existsSync('public/resume.pdf'));
+const things = all.map((t) => ({ ...t, ...own[t.id] }));
 const places = [
   { name: 'Kerala Police Cyberdome', side: 'Jun 2020 – May 2024', about: 'Software Engineer', wide: [18, 61.2], tall: [31, 26.6] },
   { name: 'Freelance', side: '2020 – Present', about: 'Engineer and Growth Consultant', wide: [49.5, 37.3], tall: [70, 39.3] },
