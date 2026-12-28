@@ -1,5 +1,6 @@
 // What is drawn on top of the sand: castles, the ball of sand in your hand, and two toys.
 // Kept to plain shapes, so the sand itself does the talking.
+import { warmed } from './horizon';
 
 /** Positions are fractions of the beach, so a castle keeps its place when the window changes size. */
 export const KINDS = ['keep', 'spires', 'fort', 'drip'] as const;
@@ -12,7 +13,7 @@ export interface Pose { grow: (stage: number) => number; sink: number }
 
 type Rgb = [number, number, number];
 const mix = (a: Rgb, b: Rgb, k: number) => a.map((v, i) => v + (b[i]! - v) * k) as Rgb;
-const css = (c: Rgb, alpha = 1) => `rgb(${c.map(Math.round).join(' ')} / ${alpha})`;
+const css = (c: Rgb, alpha = 1) => `rgb(${c.map((v, i) => Math.round(warmed(v, i))).join(' ')} / ${alpha})`;
 
 export const place = (g: Ground, u: number, v: number) => ({
   x: u * g.width,
@@ -63,6 +64,13 @@ export function createPainter(c: CanvasRenderingContext2D) {
   /** One flat shape on the ground, falling to the left. */
   function shadow(x: number, y: number, rx: number, ry: number, alpha = 0.3) {
     c.fillStyle = shade(alpha); c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill();
+  }
+
+  /** Sand pushed up against the front of something that has sunk in a little. */
+  function bed(x: number, y: number, w: number, h: number) {
+    c.beginPath(); c.moveTo(x - w, y + h * 0.35);
+    c.quadraticCurveTo(x - w * 0.72, y - h * 0.75, x - w * 0.34, y - h * 0.4); c.quadraticCurveTo(x, y - h * 0.95, x + w * 0.4, y - h * 0.45); c.quadraticCurveTo(x + w * 0.76, y - h * 0.85, x + w, y + h * 0.35);
+    c.quadraticCurveTo(x, y + h * 1.1, x - w, y + h * 0.35); sand(bands(x - w, x + w, dark, mid, light));
   }
 
   /** A bucket's worth of packed sand, with a notched rim. */
@@ -252,9 +260,9 @@ export function createPainter(c: CanvasRenderingContext2D) {
   }
 
   /** Stuck upright in the sand, or leaning over in the hand with its blade at the point. */
-  function spade(x: number, y: number, s: number, held: boolean) {
-    if (!held) shadow(x - 12 * s, y + 1 * s, 21 * s, 5 * s, 0.38);
-    c.save(); c.translate(x, y); c.rotate(held ? 0.5 : 0.16);
+  function spade(x: number, y: number, s: number, held: boolean, up = 0) {
+    shadow(x - 12 * s, y + 1 * s, (held ? 15 : 21) * s, (held ? 4 : 5) * s, held ? 0.28 : 0.38);
+    c.save(); c.translate(x, y - up); c.rotate(held ? 0.5 : 0.16);
     const body = mix([62, 186, 190], [40, 104, 132], night), deep = mix([32, 146, 160], [26, 70, 98], night);
     const lit = mix([140, 224, 214], [76, 150, 172], night), wood = mix([255, 243, 214], [150, 164, 200], night), woodDeep = mix([226, 200, 158], [104, 116, 154], night);
     c.lineCap = 'butt';
@@ -299,9 +307,9 @@ export function createPainter(c: CanvasRenderingContext2D) {
   }
 
   /** A rake, standing on its teeth. */
-  function rake(x: number, y: number, s: number, held: boolean) {
-    if (!held) shadow(x - 12 * s, y + 1 * s, 26 * s, 5 * s, 0.34);
-    c.save(); c.translate(x, y); c.rotate(held ? 0.12 : -0.1);
+  function rake(x: number, y: number, s: number, held: boolean, up = 0) {
+    shadow(x - (held ? 6 : 12) * s, y + 1 * s, 26 * s, 5 * s, held ? 0.24 : 0.34);
+    c.save(); c.translate(x, y - up); c.rotate(held ? 0.12 : -0.1);
     const body = mix([134, 116, 200], [92, 84, 150], night), deep = mix([102, 86, 168], [62, 58, 112], night), wood = mix([255, 243, 214], [150, 164, 200], night), woodDeep = mix([226, 200, 158], [104, 116, 154], night);
     c.fillStyle = css(wood); c.fillRect(-2.6 * s, -66 * s, 5.2 * s, 56 * s); c.fillStyle = css(woodDeep); c.fillRect(-2.6 * s, -66 * s, 1.9 * s, 56 * s);
     c.fillStyle = css(deep); for (let i = -2; i <= 2; i++) { c.beginPath(); c.roundRect(i * 9.5 * s - 1.8 * s, -10 * s, 3.6 * s, 12 * s, 1.6 * s); c.fill(); }
@@ -315,5 +323,5 @@ export function createPainter(c: CanvasRenderingContext2D) {
     const tones = [dark, mid, light, mix([120, 206, 214], [70, 170, 205], night)].map((t) => css(t));
     for (const g of list) { c.fillStyle = tones[g.tone]!; c.fillRect(g.x, g.y - g.up, g.size, g.size); }
   }
-  return { setLight, castle, worn, bucket, spade, umbrella, shadeOf, mat, rake, shadow, grains };
+  return { setLight, castle, worn, bucket, spade, umbrella, shadeOf, mat, rake, shadow, bed, grains };
 }

@@ -1,47 +1,138 @@
 // What lies beyond the toys: hills in the haze, a cargo ship passing very slowly, a small island, and the coconut palms.
 
+/** The low sun's colour, and how strongly it falls on what is drawn next. Used for what is held, so it keeps its colour when picked up. */
+const LOW_SUN = [255, 116, 62];
+let warm = 0;
+export const setWarmth = (k: number) => { warm = k; };
+export const warmed = (v: number, i: number) => v + (LOW_SUN[i]! - v) * warm;
 /** Mixes two colours, 0 to 1. */
-export const mix = (a: number[], b: number[], k: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i]! - v) * k)).join(' ')})`;
-/** Each hill's middle and half width, as shares of the width of the view, and its height. */
-const HILLS = [[0.1, 0.17, 1], [0.27, 0.13, 0.62]] as const;
-const CARGO = [[212, 106, 92], [84, 160, 170], [236, 206, 140], [212, 106, 92], [120, 140, 170], [84, 160, 170]];
+export const mix = (a: number[], b: number[], k: number) => `rgb(${a.map((v, i) => Math.round(warmed(v + (b[i]! - v) * k, i))).join(' ')})`;
+/** The ranges, from the furthest to the nearest. Each peak is its place and half width, as shares of the width of the view, and its height.
+    They stand at both sides, and leave the sea open in between, where the sun goes down. */
+const RANGES = [
+  { tall: 46, haze: 0.56, seed: 3, peaks: [[-0.02, 0.2, 0.75], [0.13, 0.15, 1], [0.25, 0.12, 0.6], [0.34, 0.09, 0.32], [1.03, 0.13, 0.95], [0.95, 0.08, 0.5]] },
+  { tall: 33, haze: 0.2, seed: 11, peaks: [[0.02, 0.13, 1], [0.14, 0.08, 0.66], [0.215, 0.05, 0.36], [1.04, 0.09, 1], [0.975, 0.04, 0.42]] },
+] as const;
+
+const smooth = (x: number) => { const i = Math.floor(x), f = x - i, k = f * f * (3 - 2 * f); return chance(i) * (1 - k) + chance(i + 1) * k; };
+const field = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g), at = (p: number, q: number) => chance(p + q * 57.3); return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; };
+
+/** The mountains, painted once for each time of day and then laid over one another as the light changes. */
+let ranges: { key: string; high: number; views: HTMLCanvasElement[] } | null = null;
+function paintRanges(width: number, unit: number) {
+  const high = Math.ceil(52 * unit), sharp = 2, w = Math.ceil(width * sharp), h = high * sharp;
+  // Lit slopes, open slopes, wooded gullies and the haze at their feet, for day, evening and night
+  const LIGHTS = [
+    [[156, 188, 142], [98, 146, 134], [62, 108, 114], [194, 222, 230]],
+    [[214, 146, 134], [138, 98, 126], [92, 68, 106], [232, 158, 128]],
+    [[46, 60, 92], [27, 38, 66], [16, 24, 46], [15, 24, 48]],
+  ];
+  const views = LIGHTS.map(() => { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; return canvas; });
+  const pictures = views.map((v) => v.getContext('2d')!.createImageData(w, h));
+  for (const { tall, haze, seed, peaks } of RANGES) {
+    const crest = Float32Array.from({ length: w + 8 }, (_, px) => {
+      const u = px / w, wide = px / sharp / unit;
+      let top = 0;
+      for (const [at, half, k] of peaks) { const d = Math.abs(u - at) / half; if (d < 1) top = Math.max(top, k * (1 - d) ** 0.82 * (0.72 + 0.28 * (1 - d))); }
+      return top <= 0 ? 0 : tall * unit * top * (0.76 + 0.34 * smooth(wide / 26 + seed) + 0.15 * smooth(wide / 9 + seed * 5) + 0.05 * smooth(wide / 2.6 + seed * 9));
+    });
+    for (let px = 0; px < w; px++) {
+      const top = crest[px]!;
+      if (top < 0.5) continue;
+      const slope = (crest[Math.max(0, px - 7)]! - crest[px + 7]!) / 7, wide = px / sharp / unit;
+      for (let up = 0; up < top; up += 1 / sharp) {
+        const row = h - 1 - Math.round(up * sharp); if (row < 0) break;
+        // Spurs run down from the crest and spread out, with gullies between them
+        const down = (top - up) / unit, spur = (x: number) => field((x + down * 0.55) / (9 + down * 0.4) + seed * 3, down / 13 + seed) + 0.32 * field((x - down * 0.3) / 4.2 + seed, down / 6);
+        const facing = (spur(wide - 1.5) - spur(wide + 1.5)) * 1.8 + Math.max(-0.2, Math.min(0.24, slope * 0.5)); // light comes from the right
+        const tone = facing > 0.2 ? 0 : facing < -0.16 ? 2 : 1, part = facing > 0.2 && facing < 0.34 ? 0.5 : 0;
+        const mist = Math.min(1, haze + (1 - haze) * 0.62 * (1 - up / top) ** 1.6), edge = Math.min(1, (top - up) * sharp);
+        const at = (row * w + px) * 4;
+        LIGHTS.forEach((light, n) => {
+          const data = pictures[n]!.data;
+          for (let i = 0; i < 3; i++) { const own = light[tone]![i]! + (light[1]![i]! - light[tone]![i]!) * part, seen = own + (light[3]![i]! - own) * mist; data[at + i] = data[at + 3] ? data[at + i]! + (seen - data[at + i]!) * edge : seen; }
+          data[at + 3] = Math.max(data[at + 3]!, 255 * edge);
+        });
+      }
+    }
+  }
+  views.forEach((v, n) => v.getContext('2d')!.putImageData(pictures[n]!, 0, 0));
+  return { high, views };
+}
+
+const CARGO = [[196, 84, 70], [52, 116, 150], [226, 168, 84], [88, 142, 118], [206, 206, 200], [150, 66, 62], [60, 88, 134]];
+/** A container ship, 100 long, with its bow to the right. `near` is how close it has come, 0 to 1: far off it is a hazy shape, and close by its details and its wake show. */
+function ship(c: CanvasRenderingContext2D, x: number, y: number, s: number, near: number, night: number, time: number) {
+  const dusk = 4 * night * (1 - night), air = [[190, 218, 230], [224, 156, 134], [18, 28, 54]];
+  const haze = (1 - near) * 0.52, rgb = (day: number[], dark: number[]) => day.map((v, i) => { const lit = v + (dark[i]! - v) * night, warm = lit + ([255, 140, 90][i]! - lit) * dusk * 0.22, sky = air[0]![i]! + (air[2]![i]! - air[0]![i]!) * night; return warm + (sky + (air[1]![i]! - sky) * dusk - warm) * haze; });
+  const tone = (day: number[], dark: number[]) => { const v = rgb(day, dark); return mix(v, v, 0); };
+  c.save(); c.translate(x, y); c.scale(s, s); c.lineJoin = 'round';
+  const box = (a: number, b: number, w: number, h: number, colour: string) => { c.fillStyle = colour; c.fillRect(a, -b, w, h); };
+  // Its reflection, broken up by the water
+  c.fillStyle = tone([34, 78, 100], [8, 14, 30]);
+  for (let i = 0; i < 4; i++) { c.globalAlpha = (0.12 + 0.26 * near) * (1 - i * 0.22); c.fillRect(3 + i * 3 + Math.sin(time * 0.8 + i * 2) * 1.6, 0.9 + i * 1.5, 88 - i * 9, 0.85); }
+  c.globalAlpha = 1;
+  // Containers, stacked in bays, with a gap at each hatch
+  for (let bay = 0; bay < 9; bay++) {
+    const left = 25 + bay * 7, rows = [3, 4, 4, 3, 4, 3, 4, 3, 2][bay]!;
+    for (let r = 0; r < rows; r++) {
+      const colour = CARGO[Math.floor(chance(bay * 5 + r * 3 + 2) * CARGO.length)]!, a = left, b = 11.4 + r * 2.75;
+      box(a, b + 2.6, 6.4, 2.6, tone(colour, colour.map((v) => v * 0.27 + 12)));
+      if (near > 0.25) { c.globalAlpha = Math.min(1, (near - 0.25) * 2.2); box(a, b + 0.55, 6.4, 0.55, tone(colour.map((v) => v * 0.68), colour.map((v) => v * 0.17 + 7))); box(a + 3, b + 2.6, 0.3, 2.6, tone(colour.map((v) => v * 0.74), colour.map((v) => v * 0.19 + 8))); c.globalAlpha = 1; }
+    }
+  }
+  // The bridge at the stern, with its wings, funnel and mast
+  const white = tone([246, 244, 236], [92, 102, 134]), grey = tone([196, 204, 206], [62, 70, 100]), glass = tone([48, 74, 92], [255, 214, 138]);
+  box(10, 24.5, 10, 14.5, white); box(10, 24.5, 3, 14.5, grey); box(8, 27.4, 14, 3, white); box(5.4, 21, 4, 11, tone([190, 78, 66], [70, 38, 56])); box(5.4, 18.6, 4, 1.4, white);
+  c.strokeStyle = grey; c.lineWidth = 0.8; c.beginPath(); c.moveTo(15, -27); c.lineTo(15, -34); c.moveTo(12.6, -31.6); c.lineTo(17.4, -31.6); c.moveTo(93, -10); c.lineTo(93, -18); c.stroke();
+  box(9, 26.6, 12.4, 1.2, glass);
+  if (near > 0.25 || night > 0.3) { c.globalAlpha = Math.max(Math.min(1, (near - 0.25) * 2.2), night > 0.3 ? 0.8 : 0); for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) box(13.6 + k * 2, 21.6 - i * 3.4, 1, 1.1, glass); c.globalAlpha = 1; }
+  // The hull: a flared bow, a red band at the water, and a pale rail
+  c.fillStyle = tone([34, 56, 82], [24, 32, 56]); c.beginPath(); c.moveTo(2, -10.4); c.lineTo(88, -10.4); c.lineTo(91, -12.6); c.lineTo(100, -12.8); c.quadraticCurveTo(95, -6, 92.5, 0.6); c.lineTo(5, 0.6); c.quadraticCurveTo(2, -3, 2, -10.4); c.fill();
+  c.fillStyle = tone([58, 86, 114], [36, 46, 74]); c.beginPath(); c.moveTo(70, -10.4); c.lineTo(88, -10.4); c.lineTo(91, -12.6); c.lineTo(100, -12.8); c.quadraticCurveTo(96, -8, 94.4, -4); c.quadraticCurveTo(84, -8, 70, -10.4); c.fill();
+  c.fillStyle = tone([168, 62, 56], [60, 30, 48]); c.beginPath(); c.moveTo(4, -1.8); c.lineTo(93.3, -1.8); c.lineTo(92.5, 0.6); c.lineTo(5, 0.6); c.fill();
+  box(2, 11, 86, 0.6, tone([226, 230, 226], [80, 90, 120]));
+  if (near > 0.3) {
+    c.globalAlpha = (near - 0.3) / 0.7;
+    // The anchor, and plates down the side
+    box(89, 8.4, 1.3, 2, tone([18, 32, 50], [12, 16, 32])); for (let i = 0; i < 5; i++) box(18 + i * 15, 9, 0.25, 7, tone([24, 42, 64], [16, 22, 42]));
+  }
+  // White water at the bow and behind it
+  c.fillStyle = tone([244, 252, 250], [96, 190, 224]); c.globalAlpha = 0.25 + 0.65 * near;
+  c.beginPath(); c.moveTo(97 + near * 2, 0.9); c.quadraticCurveTo(93, -2.6 * (0.4 + near), 86, 0.2); c.lineTo(78, 0.9); c.fill();
+  for (let i = 0; i < 7; i++) { c.globalAlpha = (0.1 + 0.6 * near) * (1 - i / 7.5); c.fillRect(-6 - i * 9 + Math.sin(time * 1.4 + i) * 1.2, 0.1 + (i % 2) * 0.8, 9, 0.75); c.fillRect(12 + i * 11, 0.5 + 0.2 * Math.sin(time * 2 + i * 3), 6, 0.6); }
+  c.globalAlpha = 1;
+  if (night > 0.3) { c.globalAlpha = (night - 0.3) / 0.7; box(14.5, 34.8, 1.1, 1.1, '#fff1c4'); box(92.5, 18.6, 1.1, 1.1, '#fff1c4'); }
+  c.restore();
+}
+
+/** Where the ship is: it sails from left to right, small and hazy out on the horizon, and comes in close as it passes the island. */
+const ISLAND = 0.42;
+export function shipAt(width: number, unit: number, time: number) {
+  const span = width + 260 * unit, middle = ((0.2 * width + 130 * unit + time * 3.2 * unit) % span) - 130 * unit;
+  const near = Math.max(0, 1 - Math.abs(middle - ISLAND * width) / Math.min(250 * unit, width * 0.42)), k = near * near * (3 - 2 * near);
+  return { middle, near: k, s: unit * (0.5 + 0.62 * k), low: 1 + 12 * k };
+}
 
 export function drawHorizon(c: CanvasRenderingContext2D, width: number, y: number, unit: number, night: number, time: number) {
-  const dusk = 4 * night * (1 - night);
+  const key = `${width} ${unit}`;
+  if (ranges?.key !== key) ranges = { key, ...paintRanges(width, unit) };
+  // Day gives way to evening, then evening to night
+  const [day, evening, dark] = ranges.views as [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement], put = (v: HTMLCanvasElement, alpha: number) => { if (alpha > 0.01) { c.globalAlpha = Math.min(1, alpha); c.drawImage(v, 0, y + 1 - ranges!.high, width, ranges!.high); } };
   c.save();
-  // Nothing shows below the water line
-  c.beginPath(); c.rect(0, 0, width, y); c.clip();
-  HILLS.forEach(([at, half, tall], i) => {
-    const w = half * width, x = at * width, h = 27 * unit * tall;
-    const tone = mix(mix([112 + i * 22, 156 + i * 17, 186 + i * 11], [20, 29, 52], night).match(/\d+/g)!.map(Number), [92, 78, 112], dusk * 0.7).match(/\d+/g)!.map(Number);
-    // Haze gathers at the foot of the hills
-    const haze = c.createLinearGradient(0, y - h, 0, y);
-    haze.addColorStop(0, mix(tone, tone, 0)); haze.addColorStop(1, mix(tone, mix([196, 224, 236], [12, 18, 36], night).match(/\d+/g)!.map(Number), 0.55));
-    c.fillStyle = haze; c.beginPath(); c.moveTo(x - w, y + 1);
-    for (let k = -1; k <= 1.001; k += 0.016) {
-      const ridge = 0.7 + 0.17 * Math.sin(k * 5 + i * 2.1) + 0.08 * Math.sin(k * 13 + i) + 0.035 * Math.sin(k * 37 + i * 4) + 0.02 * Math.sin(k * 71);
-      c.lineTo(x + k * w, y + 1 - h * Math.max(0, 1 - k * k) ** 1.2 * ridge);
-    }
-    c.lineTo(x + w, y + 1); c.fill();
-  });
-
-  // The ship takes several minutes to cross, then comes round again
-  const s = unit * 0.9, long = 74 * s, x = ((0.68 * width + time * 3 * unit) % (width + long * 2)) - long;
-  const box = (dx: number, dy: number, w: number, h: number) => c.fillRect(x + dx * s, y - dy * s, w * s, h * s);
-  CARGO.forEach((colour, i) => {
-    c.fillStyle = mix(colour, [44, 54, 84], night * 0.85);
-    box(14 + i * 8.4, 12, 7.6, 5); if (i % 3) box(14 + i * 8.4, 17, 7.6, 4.6);
-  });
-  c.fillStyle = mix([250, 246, 236], [92, 104, 138], night); box(3, 20, 8, 13); box(5, 24, 3, 4);
-  c.fillStyle = mix([38, 62, 88], [34, 44, 74], night);
-  c.beginPath(); c.moveTo(x - 1 * s, y - 7 * s); c.lineTo(x + 70 * s, y - 7 * s); c.lineTo(x + 65 * s, y + 1); c.lineTo(x + 2 * s, y + 1); c.fill();
-  if (night > 0.3) { c.globalAlpha = (night - 0.3) / 0.7; c.fillStyle = '#ffd98a'; for (const dx of [4.4, 7.6]) box(dx, 17, 1.6, 1.6); box(66, 10, 1.6, 1.6); }
+  if (night < 0.3) put(day, 1);
+  if (night > 0 && night < 1) put(evening, night / 0.3);
+  put(dark, (night - 0.3) / 0.7);
   c.restore();
-  island(c, width * 0.42, y + 4 * unit, unit, night, time);
+  const at = shipAt(width, unit, time), sail = () => ship(c, at.middle - 50 * at.s, y + at.low * unit, at.s, at.near, night, time);
+  // Out on the horizon it passes behind the island's end, and close by it is in front
+  if (at.near < 0.35) sail();
+  island(c, width * ISLAND, y + 4 * unit, unit, night, time);
+  if (at.near >= 0.35) sail();
 }
 
 /** The same scatter of numbers every time, 0 to 1. */
-const chance = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
+export const chance = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
 
 /** A small island: a wooded hill, lit from the right, with rocks at its ends, a beach in front and palms along it. */
 function island(c: CanvasRenderingContext2D, x: number, y: number, u: number, night: number, time: number) {

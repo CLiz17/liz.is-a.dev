@@ -1,8 +1,9 @@
-import { drawHorizon, gull, palm } from './horizon';
+import { drawHorizon, gull, palm, setWarmth } from './horizon';
 import { drawBit, drawPrint, drawStick, drawTrowel, drawTurtle, drawWriting, REACH, TILT, TINTS, type BitKind } from './bits';
 import { createScene, type Drop } from './scene';
 import { createSand, type Sand } from './sand';
 import { createWriting } from './writing';
+import { createShade, drawPlant, type Plant } from './plants';
 import { castleHeight, castleWidth, createPainter, KINDS, place, TALLEST, type Castle, type Ground } from './castle';
 
 // Where the sea and the sand begin, as fractions of the height. The writing's place in index.astro follows these.
@@ -24,8 +25,8 @@ const settle = (k: number) => (k >= 1 ? 1 : 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 
 type Spot = { u: number; v: number };
 type Toy = 'bucket' | 'spade' | 'umbrella' | 'rake' | 'mat' | 'trowel' | 'stick';
 const TOYS: Toy[] = ['mat', 'bucket', 'spade', 'rake', 'trowel', 'stick', 'umbrella'];
-/** A small thing to pick up. It lies on the sand, or is stuck on a castle: `dx` to the side and `dy` up, for a scale of 1. */
-interface Bit { kind: BitKind; u: number; v: number; up: number; fall: number; on: Castle | null; dx: number; dy: number; tint: number; size: number }
+/** A small thing to pick up. It lies on the sand, or is pressed into a castle: `dx` to the side and `dy` up, for a scale of 1, falling to `rest`. `placed` until it has landed, `at` when it did. */
+interface Bit { kind: BitKind; u: number; v: number; up: number; fall: number; on: Castle | null; dx: number; dy: number; tint: number; size: number; rest: number; placed: boolean; at: number }
 type Things = Record<Toy, Spot> & { castles: Castle[] };
 interface Grain { x: number; y: number; up: number; vx: number; vy: number; rise: number; size: number; tone: number }
 
@@ -39,6 +40,15 @@ const LOOSE: { phone: [BitKind, number, number][]; wide: [BitKind, number, numbe
   phone: [['starfish', 0.74, 0.42], ['scallop', 0.83, 0.46]],
   wide: [['starfish', 0.72, 0.06], ['scallop', 0.745, 0.1]],
 };
+/** What grows here, kept to the edges so it leaves the words and the toys alone. */
+const PLANTS: { phone: Plant[]; wide: Plant[] } = {
+  phone: [{ kind: 'grass', u: 0.975, v: 0.3, size: 0.95, seed: 4, flip: true }, { kind: 'vine', u: -0.02, v: 0.73, size: 0.85, seed: 2, flip: true }, { kind: 'grass', u: 0.03, v: 0.705, size: 0.8, seed: 21 }],
+  wide: [{ kind: 'grass', u: 0.975, v: 0.09, size: 1.1, seed: 4, flip: true }, { kind: 'grass', u: 0.95, v: 0.14, size: 0.8, seed: 33, flip: true }, { kind: 'vine', u: 1.005, v: 0.96, size: 1.25, seed: 2 }, { kind: 'grass', u: 0.965, v: 0.99, size: 0.95, seed: 12, flip: true }, { kind: 'grass', u: 0.022, v: 0.5, size: 1.05, seed: 21 }, { kind: 'vine', u: -0.004, v: 0.93, size: 1.1, seed: 5, flip: true }],
+};
+/** The tools that a mouse picks up with one click, uses while pressed, and puts down with another. A finger just drags them. */
+const CARRIED: Toy[] = ['stick', 'spade', 'rake', 'trowel', 'bucket'];
+/** The bucket is held by its handle, this far above its foot. */
+const GRIP = 26;
 const NAMES: Partial<Record<BitKind, string>> = { scallop: 'a shell', conch: 'a shell', starfish: 'a starfish' };
 /** One step of the turtle's track. `a` is the way it points. */
 interface Print { u: number; v: number; a: number; at: number }
@@ -46,7 +56,11 @@ interface Print { u: number; v: number; a: number; at: number }
 export function startBeach(root: HTMLElement) {
   const [back, front] = root.querySelectorAll('canvas') as unknown as [HTMLCanvasElement, HTMLCanvasElement];
   const said = root.querySelector('[data-said]')!;
-  const c = front.getContext('2d')!, paintScene = createScene(back), painter = createPainter(c);
+  const c = front.getContext('2d')!, paintScene = createScene(back), painter = createPainter(c), shade = createShade();
+  // A castle drawn alone and out of view, to find where it is solid
+  const model = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  model.canvas.width = 260; model.canvas.height = 220;
+  const sculptor = createPainter(model);
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   /** How far into the night each part of the day is, 0 to 1. In the evening the sun rests on the edge of the sea. */
   const hour = () => ({ light: 0, evening: 0.3 }[document.documentElement.dataset.theme!] ?? 1);
@@ -60,17 +74,17 @@ export function startBeach(root: HTMLElement) {
   let bits: Bit[] = [], scattered = false, shaken = [-9, -9]; // small things to pick up, whether any has been moved, and when each palm was last tapped
   let dug = 0, luck = 0.15, finds: Bit[] = []; // sand dug, how much more until something turns up, and what has
   let prints: Print[] = [], turtle: { x: number; y: number; a: number; turn: number; stride: number; toX: number; toY: number; rest: number; mark: number } | null = null;
-  let ink: { u: number; v: number; toU: number; toV: number }[] = []; // what the stick has written
+  let ink: { u: number; v: number; toU: number; toV: number; wet: boolean; seed: number }[] = []; // what the stick has written
   // A gust of wind now and then, felt by the palms and then the umbrella, and a gull or two passing
   let gust = { at: -99, long: 5, palms: 0, shade: 0 }, nextGust = clock + 5, shook = -9;
   let flock: { at: number; dir: number; y: number; birds: { back: number; up: number; size: number; seed: number }[] } | null = null, nextFlock = clock + 7;
-  let inHand = false, laid: Spot = kept.stick; // whether the stick has been taken up, and where it lay before
+  let inHand: Toy | null = null, laid: Spot = kept.stick; // the tool that has been taken up, and where it lay before
   let inkAt = -1, gentle = false, smooths = false, reach = 1; // when the stick last wrote, and whether this wave spares the castles and toys, whether it evens out the sand, and how far it comes
   let drops: Drop[] = [], grains: Grain[] = [];
   const born = new WeakMap<Castle, number[]>(), sinking = new WeakMap<object, number>(), store = new WeakMap<Castle, number>(), falling = new WeakMap<Castle, number>();
 
   type Hold = 'sand' | 'sea' | 'bit' | 'palm' | Toy;
-  let hand: { what: Hold; x: number; y: number; fromX: number; fromY: number; vx: number; at: number; since: number; moved: boolean; offX: number; offY: number; bit: Bit | null; touch: Castle | null; hit: number; press: boolean } | null = null;
+  let hand: { what: Hold; x: number; y: number; fromX: number; fromY: number; vx: number; at: number; since: number; moved: boolean; offX: number; offY: number; bit: Bit | null; touch: Castle | null; hit: number; press: boolean; carry: boolean; grab: number; riders: Bit[] } | null = null;
 
   const enough = () => ENOUGH * ground.unit ** 2;
 
@@ -113,10 +127,10 @@ export function startBeach(root: HTMLElement) {
     const t = (py - y) / h;
     return (t > 0 && t < 1 && Math.abs(x - px - lean * h * t ** 1.7) < Math.max(11, h * 0.035)) || Math.hypot((x - px - lean * h) / 0.3, (y - py + h * 0.98) / 0.17) < h;
   });
-  const newBit = (kind: BitKind, u: number, v: number, up = 0): Bit => ({ kind, u, v, up, fall: 0, on: null, dx: 0, dy: 0, tint: 0, size: 1 });
+  const newBit = (kind: BitKind, u: number, v: number, up = 0): Bit => ({ kind, u, v, up, fall: 0, on: null, dx: 0, dy: 0, tint: 0, size: 1, rest: 0, placed: false, at: -9 });
   function startBits() {
     const { x, y, s } = palms()[1]!, foot = (y + 8 * s - ground.top) / (ground.bottom - ground.top);
-    return [...LOOSE[isPhone() ? 'phone' : 'wide'].map((b) => newBit(...b)), newBit('coconut', (x + 30 * s) / width, foot), newBit('coconut', (x + 45 * s) / width, foot + 0.012)];
+    return [...LOOSE[isPhone() ? 'phone' : 'wide'].map((b) => newBit(...b)), newBit('coconut', (x + 30 * s) / width, foot), newBit('coconut', (x + 45 * s) / width, foot + 0.012), newBit('glasses', kept.mat.u + (30 * place(ground, 0, kept.mat.v).s) / width, kept.mat.v + 0.01)];
   }
   /** Where a small thing is: `y` is the ground below it, and `up` how high above that it sits. */
   function bitPlace(b: Bit) {
@@ -127,9 +141,35 @@ export function startBeach(root: HTMLElement) {
     const p = bitPlace(b), [w, h] = REACH[b.kind];
     return Math.abs(x - p.x) < Math.max(13, w * p.s + 3) && y < p.y - p.up + 7 && y > p.y - p.up - h * p.s - 5;
   });
+  /** How high a held thing floats above where it will land. A finger covers more, so it floats higher there. */
+  const FLOAT = () => (isPhone() ? 24 : 15) * clamp(ground.unit, 0.7, 1.2);
+  const lifted = () => (hand ? (still.matches ? 1 : ease(clamp((clock - hand.grab) / 0.16))) : 0);
+  /** Finds where a thing let go of in front of a castle comes to rest: pressed into the wall there, or on the first ledge below. Null if it would miss. */
+  function perch(k: Castle, dx: number, dy: number) {
+    const w = model.canvas.width, h = model.canvas.height, x = w / 2, y = h - 40, plain = { ...k, stage: Math.min(k.stage, 3) }; // nothing sits on a flag
+    model.clearRect(0, 0, w, h); sculptor.setLight(0, 0);
+    const whole = () => sculptor.castle(plain, x, y, 1, { grow: () => 1, sink: 0 });
+    if (k.worn) sculptor.worn(x, y, castleHeight(k, 1) * 0.55, castleWidth(k, 1), whole); else whole();
+    const col = Math.round(x + dx);
+    if (col < 0 || col >= w) return null;
+    const pixels = model.getImageData(col, 0, 1, h).data, solid = (up: number) => { const row = Math.round(y - up); return row >= 0 && row < h && pixels[row * 4 + 3]! > 200; };
+    if (solid(dy + 5)) return Math.max(dy, 1);
+    for (let up = Math.min(dy + 5, h - 41); up > 4; up--) if (solid(up)) return up - 1;
+    return null;
+  }
+  /** It sinks in a little where it lands, and pushes up a low rim. */
+  function nestle(b: Bit) {
+    b.placed = false; b.at = clock;
+    const { x, y, s } = bitPlace(b);
+    if (b.on) { puff(x, y, 7, 26, b.dy * place(ground, 0, b.on.v).s); return; }
+    if (onMat(x, y) || writing.over(x, y) || !onSand(y)) return;
+    const got = sand.dig(x, y, REACH[b.kind][0] * 1.15 * s, -5);
+    for (const side of [-1, 1]) sand.pour(x + side * REACH[b.kind][0] * 1.2 * s, y + 3 * s, 9 * s, got * 0.3 + 60 * s * s);
+    puff(x, y, 9, 34);
+  }
   /** Whatever is stuck on a castle comes off it. */
   function loosen(host: Castle) {
-    for (const b of bits) if (b.on === host) { const p = bitPlace(b); Object.assign(b, { on: null, fall: 0, up: p.up, u: p.x / width }); b.v = host.v + 1e-3; }
+    for (const b of bits) if (b.on === host) { const p = bitPlace(b); Object.assign(b, { on: null, fall: 0, up: p.up, u: p.x / width, placed: false }); b.v = host.v + 1e-3; }
   }
   /** Tapped, a palm shakes and lets a coconut fall. */
   function shakePalm(i: number) {
@@ -195,6 +235,9 @@ export function startBeach(root: HTMLElement) {
     const { y } = palms()[1]!, top = (SHORE + 0.055) * height;
     return { left: 16, right: Math.max(0.27 * width, 130), top: Math.min(top, y - 6), bottom: y + 2 };
   }
+  /** Whether the sand here is wet: along the edge of the sea, and for a while where a wave has been. */
+  const wetAt = (y: number) => y < (SHORE + Math.max(0.054, soak > 0.4 ? high * (1.12 - SHORE) : 0)) * height;
+  const mark = (x: number, y: number, toX: number, toY: number) => ink.push({ u: x / width, v: upTo(y), toU: toX / width, toV: upTo(toY), wet: wetAt(toY), seed: Math.random() * 999 });
   /** Whether a wave has come up over this part of the sand. */
   const afloat = (y: number) => tideAt >= 0 && y < (SHORE + 0.02 + tideNow() * (1.12 - SHORE)) * height;
   /** It ambles from place to place, with a rest at each. */
@@ -253,12 +296,21 @@ export function startBeach(root: HTMLElement) {
       return { y, draw: k.worn ? () => painter.worn(x, y, castleHeight(k, s) * 0.55, castleWidth(k, s), whole) : whole };
     }), held: typeof things = [];
     palms().forEach(({ x, y, s, h, lean }, i) => things.push({ y, draw: () => { painter.shadow(x - h * 0.13, y + 3 * s, h * 0.17, 7 * s, 0.32); palm(c, x, y + 2 * s, h, lean, night, clock, still.matches ? 0 : clamp(1 - (clock - shaken[i]!) / 0.7), wind(i ? 0.2 : 0) * gust.palms); } }));
-    if (ink.length) drawWriting(c, ink.map((l) => ({ x: l.u * width, y: down(l.v), toX: l.toU * width, toY: down(l.toV) })), clamp(ground.unit, 0.75, 1.2), night);
+    if (ink.length) drawWriting(c, ink.map((l) => ({ x: l.u * width, y: down(l.v), toX: l.toU * width, toY: down(l.toV), wet: l.wet, seed: l.seed })), clamp(ground.unit, 0.75, 1.2), night);
     for (const p of prints) {
       const at = place(ground, p.u, p.v), age = clock - p.at, k = clamp((9 - age) / 5);
       if (!still.matches) c.globalAlpha = 0.8 * k * clamp(age / 0.12);
       drawPrint(c, at.x, at.y, at.s, p.a, night);
       c.globalAlpha = 1;
+    }
+    // Shade from a palm that stands just out of view on the right
+    { const at = place(ground, 0.985, phone ? 0.8 : 0.6); shade(c, at.x, at.y, clamp(ground.unit, 0.6, 1.3) * 0.92, night, clock, wind(0.5) * gust.palms); }
+    const words = writing.area;
+    for (const p of PLANTS[phone ? 'phone' : 'wide']) {
+      const { x, y, s } = place(ground, p.u, p.v), long = (p.kind === 'vine' ? 122 : 30) * s * p.size, from = p.kind === 'grass' ? x - long : p.flip ? x : x - long, to = p.kind === 'grass' ? x + long : p.flip ? x + long : x;
+      if (to > words.left - 4 && from < words.right + 4 && y > words.top - 6 && y - (p.kind === 'grass' ? 56 : 24) * s * p.size < words.bottom + 6) continue; // never over the words
+      const grow = () => { if (p.kind === 'grass') painter.shadow(x - 14 * s, y + 2 * s, 30 * s * p.size, 5 * s, 0.3); drawPlant(c, p, x, y, s, night, clock, wind(0.6) * gust.palms); if (p.kind === 'grass') painter.bed(x, y + 1 * s, 15 * s * p.size, 5 * s); };
+      if (p.kind === 'vine') grow(); else things.push({ y, draw: grow });
     }
     if (turtle) {
       const { x, y, a, stride } = turtle, s = place(ground, 0, 0).s * 1.15, long = 17 * Math.hypot(Math.cos(a), 0.62 * Math.sin(a));
@@ -268,38 +320,62 @@ export function startBeach(root: HTMLElement) {
         c.save(); c.beginPath(); c.rect(x - 40 * s, y - 40 * s, 80 * s, 39 * s); c.clip(); drawTurtle(c, x, y, s, a, stride, night); c.restore();
       } });
     }
+    const ratio = front.width / width;
+    const showBit = (b: Bit, rise = 0) => {
+      const { x, y, up, s } = bitPlace(b), laidOn = !b.on && !hand?.riders.includes(b) && !onMat(x, y), flat = rise || (!b.on && !laidOn);
+      // It eases into place as it is pressed in
+      const k = still.matches ? 1 : clamp((clock - b.at) / 0.22), size = s * (1 + 0.1 * (1 - ease(k))), wide = REACH[b.kind][0] * s, resting = up < 8 * s;
+      if (b.on) {
+        drawBit(c, b.kind, x, y - up + 1.5 * s * k, size, night, b.tint, 0, [1.6 * s * ratio, 1.2 * ratio]);
+        if (!b.placed) painter.bed(x, y - up + 2 * s, wide * 0.62, 2.6 * s);
+        return;
+      }
+      painter.shadow(x - 2 * s - up * 0.25, y + (flat ? 1 : 0) - rise, wide * (flat ? 0.95 : 1.1), (flat ? 2.6 : 3.4) * s, flat ? 0.26 : 0.36 / (1 + up / 40));
+      drawBit(c, b.kind, x, y - up - rise + (laidOn && resting ? 2 * s * k : 0), size, night, b.tint);
+      if (laidOn && resting && onSand(y)) painter.bed(x + 0.5 * s, y - up + 2.6 * s, wide * (b.kind === 'starfish' ? 0.7 : 0.92), 3.4 * s);
+    };
     for (const b of bits) {
-      if (hand?.bit === b) continue;
-      const { x, y, up, s } = bitPlace(b);
-      things.push({ y: y + (b.on ? 0.5 : 0), draw: () => { if (!b.on) painter.shadow(x - 3 * s, y, REACH[b.kind][0] * s, 3 * s, 0.32); drawBit(c, b.kind, x, y - up, s, night, b.tint); } });
+      if (hand?.bit === b || (hand?.moved && hand.riders.includes(b))) continue;
+      things.push({ y: bitPlace(b).y + (b.on ? 0.5 : 0), draw: () => showBit(b) });
     }
     for (const toy of TOYS) {
-      const { x, y, s } = place(ground, kept[toy].u, kept[toy].v), up = hand?.what === toy || (toy === 'stick' && inHand);
+      const { x, y, s } = place(ground, kept[toy].u, kept[toy].v), up = hand?.what === toy || inHand === toy, busy = !!hand?.moved && !hand.carry, hover = up && !busy ? 9 * s : 0;
       const size = s * 1.15;
       if (toy === 'mat' && !up) { painter.mat(x, y, s * MAT, false); continue; }
       if (toy === 'umbrella' && onSand(y)) painter.shadeOf(x, y, s);
-      const lift = up || (toy === 'bucket' && spill);
       (up ? held : things).push({ y, draw: () => {
-        if (toy === 'stick') { painter.shadow(x - (up ? 2 : 4) * s, y + (up ? 1 : 5) * s, (up ? 6 : 32) * s, 3 * s, 0.3); drawStick(c, x, y - (up && !(hand?.press && hand.moved) ? 9 * s : 0), s, night, up); }
-        else if (toy === 'trowel') { painter.shadow(x - 6 * s, y + (up ? 14 : 5) * s, 34 * s, 7 * s, up ? 0.24 : 0.34); drawTrowel(c, x, y - (up ? 5 * s : 0), s, night); }
-        else if (toy === 'rake') painter.rake(x, y, s, up);
+        if (toy === 'stick') {
+          painter.shadow(x - (up ? 2 : 4) * s, y + (up ? 1 : 5) * s, (up ? 6 : 32) * s, 3 * s, 0.3);
+          drawStick(c, x, y - hover + (up && busy ? 1.5 * s : 0), s, night, up);
+          if (up && busy && onSand(y) && !wetAt(y)) painter.bed(x, y + 3 * s, 7 * s, 3.4 * s); // its tip is in the sand
+        }
+        else if (toy === 'trowel') { painter.shadow(x - 6 * s, y + (up ? 7 : 5) * s, 34 * s, 7 * s, up ? 0.24 : 0.34); drawTrowel(c, x, y - (up ? hover + 1 * s : 0), s, night); }
+        else if (toy === 'rake') painter.rake(x, y, s, up, hover);
         else if (toy === 'umbrella') {
           // Wind tugs at it, and a tap sets it shaking
           const blow = up ? 0 : wind(0.9) * gust.shade, k = clock - shook, shake = k < 2.4 && !still.matches ? Math.exp(-k * 2.2) : 0;
           painter.umbrella(x, y, s, sway + blow * (0.075 + 0.03 * Math.sin(clock * 5.2)) + shake * 0.075 * Math.sin(k * 13), up || !onSand(y), Math.min(1, blow + shake * 0.7));
         }
-        else if (toy === 'mat') painter.mat(x, y - 14 * s, s * MAT, true);
-        else if (toy === 'spade') painter.spade(x, y, size, up);
-        else painter.bucket(x, y, size, full, lift ? 26 * s : 0, tip, up && !!underBucket(), water);
+        else if (toy === 'mat') { painter.mat(x, y - 14 * s, s * MAT, true); if (hand?.moved) for (const b of hand.riders) showBit(b, 14 * s); }
+        else if (toy === 'spade') painter.spade(x, y, size, up, hover);
+        else painter.bucket(x, y, size, full, spill || (up && busy) || hand?.what === 'bucket' ? 26 * s : up ? 32 * s : 0, tip, up && !!underBucket(), water);
       } });
     }
-    if (hand?.bit) { const h = hand, b = hand.bit, s = place(ground, 0, clamp((h.y - ground.top) / (ground.bottom - ground.top))).s; held.push({ y: h.y, draw: () => drawBit(c, b.kind, h.x, h.y, s * b.size, night, b.tint) }); }
+    if (hand?.bit) {
+      const h = hand, b = hand.bit, s = place(ground, 0, clamp((h.y - ground.top) / (ground.bottom - ground.top))).s * b.size, k = lifted(), rise = FLOAT() * k;
+      held.push({ y: h.y, draw: () => {
+        // Its shadow falls on the ground below it, or on the castle it is held against
+        const over = castleAt(h.x, h.y - rise), near = over && h.y - rise < place(ground, over.u, over.v).y - 3;
+        if (!near) painter.shadow(h.x - 3 * s, h.y, REACH[b.kind][0] * s * (1 - 0.12 * k), 3.2 * s, 0.34 - 0.08 * k);
+        drawBit(c, b.kind, h.x, h.y - rise, s * (1 + 0.1 * k), night, b.tint, still.matches ? 0 : clamp(h.vx / 2400, -0.22, 0.22) * (clock - h.since < 0.12 ? 1 : 0), near ? [6 * s * ratio, 4 * ratio] : null);
+      } });
+    }
     for (const t of things.sort((a, b) => a.y - b.y)) t.draw();
     // The low sun warms everything standing on the beach, though never the words
     const dusk = 4 * night * (1 - night);
     if (dusk > 0.02) { c.save(); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 1; c.fillStyle = `rgb(255 116 62 / ${0.17 * dusk})`; c.fillRect(0, 0, width, height); c.restore(); }
     writing.draw(c, night);
-    for (const t of held) t.draw();
+    setWarmth(0.17 * dusk); for (const t of held) t.draw(); setWarmth(0); // the same warm light on what is held
     painter.grains(grains);
     c.globalAlpha = 1;
   }
@@ -414,11 +490,18 @@ export function startBeach(root: HTMLElement) {
 
     for (const b of bits) {
       if (b.on && !kept.castles.includes(b.on)) loosen(b.on);
-      if (b.on || hand?.bit === b) continue;
+      if (hand?.bit === b) continue;
+      if (b.on) {
+        if (!b.placed) continue;
+        // Down on to the ledge, or straight into the wall
+        b.fall -= (900 * dt) / ground.unit; b.dy += b.fall * dt;
+        if (b.dy <= b.rest + 0.5 || still.matches) { b.dy = b.rest; b.fall = 0; nestle(b); }
+        continue;
+      }
       const { x, y } = place(ground, b.u, b.v), low = Math.max(0, sand.at(x, y) * 0.85);
-      if (b.up <= low + 0.5 || still.matches) { b.up = low; b.fall = 0; continue; }
+      if (b.up <= low + 0.5 || still.matches) { b.up = low; b.fall = 0; if (b.placed) nestle(b); continue; }
       b.fall -= 900 * dt; b.up += b.fall * dt;
-      if (b.up <= low) { b.up = low; if (b.fall < -160) { puff(x, y, 8, 40); b.fall *= -0.3; b.up += 1; } else b.fall = 0; }
+      if (b.up <= low) { b.up = low; if (b.placed) { b.fall = 0; nestle(b); } else if (b.fall < -160) { puff(x, y, 8, 40); b.fall *= -0.3; b.up += 1; } else b.fall = 0; }
     }
 
     if (!still.matches && prints.length) prints = prints.filter((p) => clock - p.at < 9);
@@ -493,7 +576,7 @@ export function startBeach(root: HTMLElement) {
     if (still.matches) { kept.castles = []; bits = startBits(); scattered = false; sand.wash(height, 1); refresh(); } else tideAt = clock;
   }
   const toyAt = (x: number, y: number): Toy | undefined => (['spade', 'bucket', 'rake', 'trowel', 'stick', 'umbrella'] as const).find((toy) => {
-    if (toy === 'stick' && inHand) return false; // it goes wherever the pointer does
+    if (toy === inHand) return false; // it goes wherever the pointer does
     const p = place(ground, kept[toy].u, kept[toy].v), s = p.s * 1.15;
     if (toy === 'umbrella') {
       const up = p.y - y, dx = Math.abs(x - p.x);
@@ -514,16 +597,17 @@ export function startBeach(root: HTMLElement) {
     const s = ground.unit, got = sand.dig(x, sand.under(x, y), 13 * s, -8);
     for (let i = 0; i < 6; i++) sand.pour(x + Math.cos(i * 1.05) * 17 * s, y + Math.sin(i * 1.05) * 11 * s, 9 * s, got / 6);
   }
-  /** The stick goes back to where it lay. */
-  function putBack() { if (inHand) kept.stick = laid; inHand = false; }
+  /** The tool in the hand goes back to where it lay. */
+  function putBack() { if (inHand) kept[inHand] = laid; inHand = null; }
   front.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || (tideAt >= 0 && !gentle) || hand) return;
     const { x, y } = where(e);
     let kind = what(x, y);
-    const press = inHand && kind === 'sand';
-    if (press) { kind = 'stick'; kept.stick = spot(x, y); }
+    const press = !!inHand && (kind === 'sand' || (inHand === 'bucket' && kind === 'sea'));
+    if (press) { kind = inHand!; kept[inHand!] = spot(x, y + (inHand === 'bucket' ? GRIP : 0), -1); }
     else if (inHand && kind && kind !== 'sea' && kind !== 'palm') putBack(); // the hand takes something else
-    else if (kind === 'stick') laid = kept.stick;
+    else if (CARRIED.includes(kind as Toy)) laid = kept[kind as Toy];
+    const carry = !press && CARRIED.includes(kind as Toy) && (kind === 'stick' || e.pointerType === 'mouse');
     let offX = 0, offY = 0, bit: Bit | null = null;
     if (!kind || (kind === 'bucket' && spill)) return;
     if (kind === 'palm') { shakePalm(palmAt(x, y)); refresh(); return; }
@@ -543,7 +627,7 @@ export function startBeach(root: HTMLElement) {
     if (kind === 'sand' && !castleAt(x, y) && !writing.over(x, y)) {
       dent(x, y);
     }
-    hand = { what: kind, x: x + offX, y: y + offY, fromX: x + offX, fromY: y + offY, vx: 0, at: performance.now(), since: clock, moved: false, offX, offY, bit, touch: null, hit: -9, press };
+    hand = { what: kind, x: x + offX, y: y + offY, fromX: x + offX, fromY: y + offY, vx: 0, at: performance.now(), since: clock, moved: false, offX, offY, bit, touch: null, hit: -9, press, carry, grab: clock, riders: kind === 'mat' ? bits.filter((b) => { const p = bitPlace(b); return !b.on && onMat(p.x, p.y); }) : [] };
     if (kind !== 'sand' && kind !== 'sea' && kind !== 'bit') { const p = place(ground, kept[kind].u, kept[kind].v); hand.touch = castleAt(p.x, p.y) ?? null; }
     front.setPointerCapture(e.pointerId);
     front.style.cursor = kind === 'sea' ? 'default' : 'grabbing';
@@ -555,8 +639,8 @@ export function startBeach(root: HTMLElement) {
     const s = ground.unit;
     if (!still.matches && inSea(y) && (!hand || hand.what === 'sea') && Math.hypot(x - stirred.x, (y - stirred.y) * 2) > 34) stir(x, y, 0.55);
     if (!hand && inHand) {
-      // Taken up, the stick follows above the sand and leaves no mark
-      kept.stick = spot(x, Math.max(y, HORIZON * height), -2); touched.add('stick');
+      // Taken up, a tool follows above the sand and does nothing until it is pressed
+      kept[inHand] = spot(x, Math.max(y, HORIZON * height) + (inHand === 'bucket' ? GRIP : 0), -2); touched.add(inHand);
       front.style.cursor = 'grabbing';
       refresh();
       return;
@@ -573,12 +657,12 @@ export function startBeach(root: HTMLElement) {
     hand.vx += (dx / dt - hand.vx) * 0.35;
     if (!hand.moved && Math.hypot(x - hand.fromX, y - hand.fromY) > 8) {
       hand.moved = true;
-      if (hand.press && onSand(hand.fromY) && !writing.over(hand.fromX, hand.fromY) && !onMat(hand.fromX, hand.fromY)) ink.push({ u: hand.fromX / width, v: upTo(hand.fromY), toU: hand.x / width, toV: upTo(hand.y) });
+      if (hand.press && hand.what === 'stick' && onSand(hand.fromY) && !writing.over(hand.fromX, hand.fromY) && !onMat(hand.fromX, hand.fromY)) mark(hand.fromX, hand.fromY, hand.x, hand.y);
       // Pulled out of the ground, the umbrella leaves its hole behind
       if (hand.what === 'umbrella') { const p = place(ground, kept.umbrella.u, kept.umbrella.v); sand.dig(p.x, p.y, 15 * s, -16); sand.pour(p.x + 18 * s, p.y + 4 * s, 13 * s, 420 * s * s); puff(p.x, p.y, 24, 80); }
     }
     const steps = Math.min(40, Math.ceil(far / 5));
-    for (let i = 1; i <= steps; i++) {
+    if (!hand.carry) for (let i = 1; i <= steps; i++) {
       const px = hand.x + (dx * i) / steps, py = hand.y + (dy * i) / steps;
       // Knocking into a castle does damage, once each time it is touched.
       // A full bucket may be there to add to it, so it only does harm if it is carried on past.
@@ -593,7 +677,10 @@ export function startBeach(root: HTMLElement) {
       if (hand.moved && ['sand', 'spade', 'trowel', 'rake'].includes(hand.what)) rub(px, py, (hand.what === 'trowel' ? 32 : hand.what === 'rake' ? 24 : 18) * s);
       if (hand.what === 'bucket' && full < 1 && !water) rub(px, py + 26, 18 * s);
       if (hand.what === 'sand') {
-        if (!hand.moved || castleAt(px, py)) continue;
+        if (!hand.moved) continue;
+        // Swept through a castle, the hand brings it down
+        const hit = castleAt(px, py);
+        if (hit) { knock(hit); continue; }
         // The hand pushes sand along: most of it gathers in front, and some is left at the sides. In the sea it is gone.
         const ux = dx / l, uy = dy / l, got = sand.dig(px, py, 16 * s, -11), ahead = py + uy * 15 * s;
         if (onSand(ahead)) sand.pour(px + ux * 21 * s, ahead, 15 * s, got * 0.88);
@@ -612,8 +699,8 @@ export function startBeach(root: HTMLElement) {
       } else if (hand.what === 'rake' && hand.moved) {
         // Five fine lines, side by side across the way it is pulled
         for (let k = -2; k <= 2; k++) sand.dig(px - (dy / (far || 1)) * k * 12 * s, py + (dx / (far || 1)) * k * 9 * s, 5.5 * s, -5);
-      } else if (hand.press && hand.moved) {
-        ink.push({ u: (px - dx / steps) / width, v: upTo(py - dy / steps), toU: px / width, toV: upTo(py) });
+      } else if (hand.what === 'stick' && hand.moved) {
+        mark(px - dx / steps, py - dy / steps, px, py);
         if (ink.length > 4000) ink.shift();
         inkAt = clock;
       } else if (hand.what === 'spade') {
@@ -624,17 +711,21 @@ export function startBeach(root: HTMLElement) {
         if (hand.moved && !hit && (dug += got) > luck * enough()) unearth(px, py);
       }
     }
-    if (hand.what === 'spade' && far > 3) puff(x, y, 1, 50);
+    if (hand.what === 'spade' && !hand.carry && far > 3) puff(x, y, 1, 50);
     if (hand.what !== 'sand' && hand.what !== 'sea' && hand.what !== 'bit' && hand.what !== 'palm') touched.add(hand.what);
     if (hand.what === 'spade' || hand.what === 'rake' || hand.what === 'trowel' || hand.what === 'stick') kept[hand.what] = spot(x, y);
-    if (hand.what === 'mat') kept.mat = spot(x, y);
+    if (hand.what === 'mat') {
+      // What lies on the mat goes with it
+      const from = kept.mat; kept.mat = spot(x, y);
+      for (const b of hand.riders) { b.u += kept.mat.u - from.u; b.v += kept.mat.v - from.v; scattered = true; }
+    }
     // The umbrella may stand anywhere, in the shallows and on the words too
     if (hand.what === 'umbrella') kept.umbrella = spot(x, Math.max(y, (HORIZON + 0.05) * height), -2);
     if (hand.what === 'bucket') {
       const by = Math.max(y + 26, (HORIZON + 0.08) * height);
       kept.bucket = spot(x, by, -1);
       // Dipped in the sea it fills with water, and any sand in it washes out
-      if (by < (SHORE + 0.045) * height && !water) { water = 1; full = 0; said.textContent = 'Water in the bucket.'; }
+      if (by < (SHORE + 0.045) * height && !water && !hand.carry) { water = 1; full = 0; said.textContent = 'Water in the bucket.'; }
     }
     if (hand.what === 'sand' || hand.what === 'bit') { hand.y = Math.max(y, HORIZON * height + 14); hand.x = x; } else { hand.x = x; hand.y = y; }
     if (far > 1.5) hand.since = clock;
@@ -642,24 +733,45 @@ export function startBeach(root: HTMLElement) {
     refresh();
   });
 
-  /** Sets a small thing on whatever is there: a castle or the sand. */
+  /** Sets a small thing on whatever is there: a castle, the mat or the sand. `y` is the ground below it, and it falls from where it is held. */
   function setDown(b: Bit, x: number, y: number) {
-    const host = castleAt(x, y), p = host && place(ground, host.u, host.v);
-    if (host && p && y < p.y - 3) {
-      Object.assign(b, { on: host, dx: (x - p.x) / p.s, dy: (p.y - y) / p.s });
-      said.textContent = 'A finishing touch.';
-    } else {
-      const sea = inSea(y), at = spot(x, sea ? ground.top : y, -0.12);
-      Object.assign(b, at, { on: null, up: 0, fall: 0 });
-      if (sea) said.textContent = 'The sea brings it back.';
+    const rise = FLOAT(), host = castleAt(x, y - rise), p = host && place(ground, host.u, host.v);
+    b.fall = 0; b.placed = true;
+    if (host && p && y - rise < p.y - 3) {
+      const dx = (x - p.x) / p.s, dy = (p.y - y + rise) / p.s, rest = perch(host, dx, dy);
+      if (rest !== null) { Object.assign(b, { on: host, dx, dy: Math.max(dy, rest), rest }); said.textContent = 'A finishing touch.'; return; }
+      Object.assign(b, spot(x, p.y + 6 * p.s, -0.12), { on: null, up: Math.max(0, p.y + 6 * p.s - y + rise) }); // it misses, and lands on the sand
+      return;
     }
+    // Nothing is left lying under the words: it goes to their nearest edge
+    if (writing.over(x, y)) { const w = writing.area; if (w.right - x < w.bottom - y) x = w.right + 24; else y = w.bottom + 16; }
+    const sea = inSea(y), at = spot(x, sea ? ground.top : y, -0.12);
+    Object.assign(b, at, { on: null, up: sea ? 0 : rise });
+    if (sea) said.textContent = 'The sea brings it back.';
+  }
+  /** With a mouse, a click turns out whatever the bucket holds: a castle, sand for the castle below it, or water. */
+  let emptied = false;
+  function useBucket(h: NonNullable<typeof hand>) {
+    emptied = false;
+    if (h.carry || h.moved) return;
+    const p = place(ground, kept.bucket.u, kept.bucket.v), k = underBucket();
+    if (p.y < (SHORE + 0.045) * height) { water = 1; full = 0; emptied = true; said.textContent = 'Water in the bucket.'; }
+    else if (water) { tipOut(p); emptied = true; }
+    else if (k && full > 0.04 && k.stage < TALLEST) { feed(k, full * enough()); full = 0; emptied = true; }
+    else if (!k && full >= 0.95) { found(p.x, p.y); full = 0; emptied = true; }
+  }
+  function tipOut(p: { x: number; y: number; s: number }) {
+    spill = { x: clamp(p.x + 34 * p.s, 0, width), y: Math.max(p.y, ground.top) + 4, left: water };
+    // Into a trench it runs along it and stands there for a while
+    const fills = !still.matches && sand.flood(spill.x, spill.y, 60 * p.s, 1500 * ground.unit ** 2);
+    said.textContent = fills ? 'The trench fills with water.' : 'The water makes the sand wet.';
   }
   function letGo() {
     if (!hand) return;
     const h = hand;
     hand = null;
     front.style.cursor = 'grab';
-    const struck = h.what === 'spade' && h.moved && castleAt(h.x, h.y);
+    const struck = h.what === 'spade' && h.moved && !h.carry && castleAt(h.x, h.y);
     if (struck) knock(struck);
     if (h.bit) { if (h.moved) setDown(h.bit, h.x, h.y); }
     else if (h.what === 'mat' && h.moved) {
@@ -675,16 +787,14 @@ export function startBeach(root: HTMLElement) {
       const p = place(ground, kept.umbrella.u, kept.umbrella.v);
       if (!writing.over(p.x, p.y)) sand.pour(p.x, p.y + 2, 24 * p.s, enough() * 0.07);
       puff(p.x, p.y, 26, 80);
-    } else if (h.what === 'bucket' && h.moved && water > 0) {
+    } else if (h.what === 'bucket' && (h.press || h.carry)) useBucket(h);
+    else if (h.what === 'bucket' && h.moved && water > 0) {
       // Let go over the sand it tips its water out. In the sea it comes back to the edge, still full.
       const p = place(ground, kept.bucket.u, kept.bucket.v);
       if (p.y < (SHORE + 0.045) * height) kept.bucket = spot(p.x, ground.top);
       else {
         kept.bucket = spot(p.x, p.y);
-        spill = { x: clamp(p.x + 34 * p.s, 0, width), y: Math.max(p.y, ground.top) + 4, left: water };
-        // Into a trench it runs along it and stands there for a while
-        const fills = !still.matches && sand.flood(spill.x, spill.y, 60 * p.s, 1500 * ground.unit ** 2);
-        said.textContent = fills ? 'The trench fills with water.' : 'The water makes the sand wet.';
+        tipOut(p);
       }
     } else if (h.what === 'bucket' && h.moved) {
       kept.bucket = spot(kept.bucket.u * width, place(ground, 0, kept.bucket.v).y);
@@ -698,11 +808,13 @@ export function startBeach(root: HTMLElement) {
       const at = place(ground, k.u, k.v), gap = castleWidth(k, at.s) * 0.5 + 36 * at.s;
       kept.bucket = spot(at.x + (at.x + gap > width - 24 ? -gap : gap), at.y + 12 * at.s);
     }
-    if (h.what === 'stick') {
-      // Taken up it stays in the hand, and a tap puts it down again
-      inHand = !h.press || h.moved;
-      if (!inHand) kept.stick = spot(h.x, h.y);
-      said.textContent = !h.press ? 'The stick is in your hand. Press and drag to write, or tap to put it down.' : inHand ? '' : 'The stick is put down.';
+    if (h.carry || h.press) {
+      // Taken up it stays in the hand, and a click puts it down again
+      const toy = h.what as Toy, does = { stick: 'write', spade: 'dig', rake: 'rake', trowel: 'smooth the sand', bucket: 'fill it' }[toy as string];
+      inHand = !h.press || h.moved ? toy : null;
+      if (toy === 'bucket' && emptied) inHand = toy;
+      else if (!inHand) kept[toy] = spot(h.x, h.y + (toy === 'bucket' ? GRIP : 0));
+      if (!(toy === 'bucket' && emptied)) said.textContent = !h.press ? `The ${toy} is in your hand. Press and drag to ${does}, or click to put it down.` : inHand ? '' : `The ${toy} is put down.`;
     }
     if (h.what === 'sea') front.style.cursor = 'default';
     refresh();
