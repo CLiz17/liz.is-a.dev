@@ -5,6 +5,7 @@ import '../styles/global.css';
 
 interface Props { title: string; description: string; scene?: string }
 const { title, description, scene } = Astro.props;
+const links = [['GitHub', 'https://github.com/CLiz17'], ['LinkedIn', 'https://www.linkedin.com/in/lizchaitanya'], ['X', 'https://x.com/lizchaitanya']] as const;
 const url = new URL(Astro.url.pathname, Astro.site);
 ---
 <!doctype html>
@@ -41,7 +42,12 @@ const url = new URL(Astro.url.pathname, Astro.site);
       </button>
     </header>
     <main id="main" class="flex flex-1 flex-col"><slot /></main>
-    <footer class:list={["py-3 text-center text-[13px] leading-none", scene ? "on-sand pointer-events-none absolute inset-x-0 bottom-0 font-semibold" : "text-soft"]}>© 2027 Liz</footer>
+    <footer class:list={["flex flex-col items-center gap-2 pb-3 text-[13px] leading-none", scene ? "on-sand pointer-events-none absolute inset-x-0 bottom-0 font-semibold" : "text-soft"]}>
+      <nav aria-label="Elsewhere" class="flex">
+        {links.map(([name, href], i) => <>{i > 0 && <span aria-hidden="true" class="opacity-50">/</span>}<a href={href} target="_blank" rel="noopener" class="pointer-events-auto -my-3 px-2 py-3 underline-offset-4 hover:underline">{name}</a></>)}
+      </nav>
+      <small class="text-[11px] opacity-80">© 2027 Liz</small>
+    </footer>
     <script>
       const root = document.documentElement, button = document.querySelector<HTMLButtonElement>('#theme')!;
       const DAY = ['light', 'evening', 'dark'], NAMES = ['day', 'evening', 'night'];

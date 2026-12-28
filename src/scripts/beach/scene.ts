@@ -33,25 +33,33 @@ float net(vec2 p, float width) {
   vec2 i = floor(p), f = fract(p);
   float a = 9., b = 9.;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 g = vec2(x, y), o = .5 + .42 * sin(time * .7 + 6.2832 * hash2(i + g));
+    vec2 g = vec2(x, y), o = .5 + .42 * sin(time * .35 + 6.2832 * hash2(i + g));
     float d = length(g + o - f);
     if (d < a) { b = a; a = d; } else if (d < b) b = d;
   }
-  return 1. - smoothstep(width * .45, width, b - a);
+  return 1. - smoothstep(width * .1, width, b - a);
 }
 
-float shape(float u) { return (noise(vec2(u * 2.2, time * .04)) - .5) * .04 + (noise(vec2(u * 8., 3.)) - .5) * .01; }
-/** Where the sea ends when no wave is running up the beach. */
+float shape(float u) { return (noise(vec2(u * 2.2, time * .04)) - .5) * .04 + (noise(vec2(u * 6.8, u * 4.1 + 3.)) - .5) * .01; }
+/** How far through its run each stretch of the edge is: water rushes up the sand, slows, and slides back for longer. */
+float turnOf(float u) { return fract(time * .066 + noise(vec2(u * 1.1, 7.)) * .55); }
+/** Where the sea ends when no wave is running up the beach. Thin tongues of water run ahead of the rest. */
 float restline(float u) {
-  float swash = .5 + .5 * sin(time * .5 + noise(vec2(u * 1.2, 7.)) * 3.);
-  return shore + shape(u) + swash * .035;
+  float k = turnOf(u), run = smoothstep(0., .42, k) * (1. - smoothstep(.44, 1., k)), n = floor(time * .066 + noise(vec2(u * 1.1, 7.)) * .55);
+  float tongues = noise(vec2(u * 6.5, n * 3.7)) * .6 + noise(vec2(u * 14., u * 9. + n * 5.1)) * .30 + noise(vec2(u * 31., n - u * 27.)) * .10;
+  return shore + shape(u) + run * (.014 + .036 * tongues);
 }
 float waterline(float u) { return restline(u) + tide * (1.12 - shore); }
-/** Foam that a wave lets go of as it runs back. It lies still on the sand and breaks up into less and less. */
-float strand(vec2 q) {
-  float patches = noise(vec2(q.x / 90., q.y / 34.)) * .65 + noise(vec2(q.x / 23. + 7., q.y / 11.)) * .35;
-  return net(vec2(q.x / 26., q.y / 12.), .10 + .16 * left) * smoothstep(.0, .12, patches - .78 + left * .42) * min(1., left * 1.6);
+/** Froth on thin water: rows of bubbles that hang together where there is plenty, and tear into threads and specks where there is little. */
+float froth(vec2 q, float much) {
+  if (much <= .01) return 0.;
+  vec2 p = q + (vec2(noise(q / 34. + time * .05), noise(q / 34. + 9. - time * .04)) - .5) * vec2(40., 18.);
+  float clumps = noise(p / vec2(64., 20.)) * .55 + noise(p / vec2(21., 9.) + 3.) * .45, grain = noise(p / 2.6) * .6 + noise(p / 1.2) * .4;
+  float web = net(p / vec2(22., 9.5), .12 + .55 * much), here = smoothstep(.0, .34, much * 1.15 - clumps * .85);
+  return clamp(max(web * here, smoothstep(.62, 1.05, much + (grain - .5) * .5)) * (.62 + .65 * grain), 0., 1.);
 }
+/** Foam that a wave lets go of as it runs back. It lies still on the sand and breaks up into less and less. */
+float strand(vec2 q) { return froth(vec2(q.x, q.y * 1.15), .06 + .34 * left) * min(1., left * 1.6); }
 
 vec3 skyAt(vec2 q, float u) {
   float y = clamp(q.y / (horizon * size.y), 0., 1.);
@@ -66,25 +74,29 @@ vec3 skyAt(vec2 q, float u) {
   float rise = smoothstep(.5, 1., night), set = 1. - smoothstep(.2, .5, night);
   vec3 warm = mix(vec3(1., .97, .86), vec3(1., .72, .42), dusk);
   col = mix(col, warm, exp(-d * 6.) * .85 * set);
-  col = mix(col, mix(vec3(1., .995, .95), vec3(1., .80, .50), dusk), smoothstep(.044, .042, d) * step(night, .5));
+  col = mix(col, mix(vec3(1., .995, .95), vec3(1., .80, .50), dusk), mix(max(smoothstep(.052, .026, d), exp(-max(d - .030, 0.) * 34.) * .72), smoothstep(.044, .041, d), dusk) * step(night, .5));
   float disc = smoothstep(.036, .034, d) * step(.5, night);
   col += vec3(.45, .6, .85) * exp(-d * 9.) * .28 * rise;
 
-  // Small, faint stars, and few of them, so the constellations in sky.ts stand out
+  // Small stars, most of them faint and a few brighter. The constellation in sky.ts is a little brighter than these
   float clear = (1. - pow(y, 3.) * .8) * smoothstep(.955, .90, y);
   clear *= max(smoothstep(170., 200., abs(q.x - size.x * .5)), smoothstep(20., 34., abs(q.y - 43.))); // the menu
-  vec2 cell = q / 38., id = floor(cell), r = hash2(id + 3.1);
-  float h = hash(id), l = length((fract(cell) - .5 - (r - .5) * .7) * 38.);
+  vec2 cell = q / 23., id = floor(cell), r = hash2(id + 3.1);
+  float h = hash(id), l = length((fract(cell) - .5 - (r - .5) * .7) * 23.);
   float twinkle = .8 + .2 * sin(time * (.6 + h * 1.4) + h * 60.);
-  vec3 stars = mix(vec3(.70, .84, 1.), vec3(1., .92, .80), step(.72, r.y)) * smoothstep(.95 + r.x * .3, .1, l) * twinkle * step(.5, h) * (.22 + .4 * r.x);
+  vec3 stars = mix(vec3(.70, .84, 1.), vec3(1., .92, .80), step(.72, r.y)) * smoothstep(.95 + pow(r.x, 5.) * .85, .1, l) * twinkle * step(.3, h) * (.24 + .34 * r.y + .5 * pow(r.x, 5.));
   float band = smoothstep(.42, .78, fbm(vec2(u * 1.4 + q.y / size.y * 1.8, q.y / size.y * 3. - u)));
   col += (stars * clear + band * vec3(.022, .03, .055) * (1. - y)) * rise * (1. - disc);
   col = mix(col, vec3(.93, .94, .90) - (fbm(s * 38. + 4.) - .5) * .32, disc);
 
   // Clouds, thicker towards the horizon
-  float c = fbm(vec2(u * 1.7 + time * .008, q.y / size.y * 6.5));
-  c = smoothstep(.5, .78, c) * smoothstep(.1, .75, y) * smoothstep(1.02, .85, y);
+  vec2 at = vec2(u * 1.7 + time * .008, q.y / size.y * 6.5);
+  vec2 torn = at * 3.1 + vec2(noise(at * 3.4 + 5.), noise(at * 3.4 + 17.)) * 1.1;
+  float bulk = fbm(at), wisp = bulk > .34 && y > .1 ? fbm(torn) : 0., c = bulk * .74 + wisp * .30;
+  float body = smoothstep(.50, .74, c);
+  c = body * smoothstep(.1, .6, y) * smoothstep(1.02, .85, y);
   vec3 puff = mix(vec3(1.), vec3(.06, .095, .17), night);
+  puff *= 1. - vec3(.17, .12, .07) * smoothstep(.62, .86, bulk * .74 + wisp * .30) * (1. - night); // greyer where it is thick
   puff = mix(puff, vec3(1., .68, .55), dusk * .8);
   return mix(col, puff, c * mix(.85, .45, night));
 }
@@ -96,7 +108,7 @@ float dots(vec2 q, float pitch, float size, float share) {
   return (1. - smoothstep(size - .5, size + .5, length(p * vec2(1., 1.25)))) * step(1. - share, hash(id + 17.3));
 }
 
-/** Sand drawn the way the water is: a few flat tones with clean edges, and grains dotted on top. */
+/** Fine sand: soft dunes, faint ripples from the wind, and grains. */
 vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   float v = q.y / size.y, depth = 1. / (v - horizon + .12), near = smoothstep(shore, 1., v);
   vec3 mid = mix(vec3(.965, .835, .610), vec3(.105, .120, .205), night);
@@ -107,56 +119,67 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
   mid = mix(mid, vec3(.94, .63, .45), dusk * .6); pale = mix(pale, vec3(1., .75, .53), dusk * .6);
   deep = mix(deep, vec3(.80, .48, .36), dusk * .5); deeper = mix(deeper, vec3(.60, .34, .28), dusk * .45);
 
-  // Wide, soft-shouldered dunes in flat tones
+  // Wide, soft dunes
   float dune = fbm(vec2(u * depth * .8, depth * 2.6));
-  vec3 col = mix(mid, pale, smoothstep(.555, .575, dune) * .55);
-  col = mix(col, deep, smoothstep(.385, .365, dune) * .32);
-  // Ripples left by the wind, drawn as broken strokes like the lines on the water
-  float bend = depth * 15. + fbm(vec2(u * depth * 1.5, depth * 3.)) * 5.;
-  float stroke = abs(fract(bend) - .5), broken = smoothstep(.48, .62, noise(vec2(u * depth * 3.4 + floor(bend) * 5.7, floor(bend) * 3.1)));
-  col = mix(col, deep, (1. - smoothstep(.035, .075, stroke)) * broken * .42);
-  col = mix(col, pale, (1. - smoothstep(.03, .06, abs(stroke - .10))) * broken * step(.5, fract(bend)) * .5);
+  vec3 col = mix(mid, pale, smoothstep(.46, .72, dune) * .75);
+  col = mix(col, deep, smoothstep(.48, .24, dune) * .42);
+  // Ripples left by the wind, lit from the right, where the sand is open to it
+  float bend = depth * 26. + fbm(vec2(u * depth * .55, depth * 1.4)) * 3.4, open = smoothstep(.48, .74, noise(vec2(u * depth * 1.3 + 3., depth * 2.)));
+  float wave = sin(bend * 6.2832) + .3 * sin(bend * 12.566 + 1.2);
+  col = mix(col, wave > 0. ? pale : deep, abs(wave) * open * mix(.05, .11, near));
 
-  // Dug and heaped sand, in two lit tones and two shaded ones
+  // Dug and heaped sand, lit from the right
   vec2 slope = (dug.yz - .5) * 2.5;
   float facing = -slope.x * .85 + slope.y * .30 + (noise(q / 15.) - .5) * .12;
   float raised = smoothstep(2.5, 4., dug.x * 124. - 24.);
-  vec3 lit = mix(vec3(1., .965, .84), vec3(.215, .245, .380), night);
+  vec3 lit = mix(vec3(1., .94, .78), vec3(.215, .245, .380), night);
+  lit = mix(lit, vec3(1., .79, .57), dusk * .75);
   facing += raised * .10;
   col = mix(col, mix(mid, pale, .62), raised);
-  col = mix(col, mix(pale, lit, raised), smoothstep(.10, .14, facing - raised * .16));
-  col = mix(col, deep, smoothstep(.12, .16, -facing) * .9);
-  col = mix(col, deeper, smoothstep(.62, .67, -facing) * .42);
+  col = mix(col, deep, smoothstep(-2.6, -4.4, dug.x * 124. - 24.) * .62); // what is dug lies in shade, whichever way it runs
+  col = mix(col, mix(pale, lit, raised), smoothstep(.0, .30, facing - raised * .16));
+  col = mix(col, deep, smoothstep(.0, .34, -facing) * .95);
+  col = mix(col, deeper, smoothstep(.40, .90, -facing) * .5);
 
-  // Grains, larger towards the front
-  float size1 = mix(.75, 1.15, near);
-  col = mix(col, deeper, dots(q + 3. * vec2(noise(q / 19.), noise(q / 23. + 8.)), 8., size1, .50) * .50);
-  col = mix(col, deep, dots(q + 41., 5., size1 * .8, .55) * .55);
-  col = mix(col, mix(vec3(1., .98, .90), vec3(.225, .255, .390), night), dots(q + 97., 11., size1, .55 - .2 * night) * (.75 - .35 * night));
+  // Grains, coarser towards the front, with a few dark and bright ones among them
+  float speck = noise(q) + noise(q * 2.3 + 7.) * .7 - .85;
+  col *= 1. + speck * mix(.10, .17, near) * mix(1., 1.3, night) + (fbm(q / 46.) - .5) * .07;
+  col = mix(col, deeper, dots(q + 3. * vec2(noise(q / 19.), noise(q / 23. + 8.)), 11., mix(.45, .75, near), .30) * .42);
+  col = mix(col, mix(vec3(1., .98, .90), vec3(.225, .255, .390), night), dots(q + 97., 13., mix(.45, .75, near), .30) * (.6 - .3 * night));
 
   // Wet sand, with a clean wavy edge and a paler line of water still on it
   float usual = shore + shape(u) + .052, reach = usual + (noise(vec2(u * 9., 2.)) - .5) * .012;
-  float damp = 1. - smoothstep(-.0012, .0012, v - reach), half1 = 1. - smoothstep(-.0012, .0012, v - reach - .010);
+  float damp = 1. - smoothstep(-.007, .009, v - reach), half1 = 1. - smoothstep(-.006, .012, v - reach - .010);
   // Where a wave has been, it stays dark and then dries in patches, the highest part first
   float most = shore + shape(u) + high * (1.16 - shore) + (noise(vec2(u * 9., 2.)) - .5) * .02;
   if (soak > 0. && v < most) {
-    float dry = clamp((v - usual) / max(most - usual, .01), 0., 1.) * .5 + fbm(vec2(u * 7., v * 16.)) * .5;
-    damp = max(damp, smoothstep(-.05, .05, soak * 1.35 - .15 - dry));
-    half1 = max(half1, smoothstep(-.05, .05, soak * 1.35 - .05 - dry));
+    float dry = clamp((v - usual) / max(most - usual, .01), 0., 1.) * .5 + fbm(vec2(u * 6. + v * 7., v * 13. - u * 4.)) * .5;
+    damp = max(damp, smoothstep(-.09, .09, soak * 1.35 - .15 - dry));
+    half1 = max(half1, smoothstep(-.11, .11, soak * 1.35 - .05 - dry));
   }
   vec3 soaked = mix(vec3(.800, .625, .440), vec3(.030, .058, .115), night);
   col = mix(col, mix(deep, soaked, .4), half1 * .5);
-  vec3 wetCol = mix(soaked, deep, smoothstep(.555, .575, dune) * .4);
-  wetCol = mix(wetCol, deeper * .86, dots(q, 8., size1, .5) * .5);
-  wetCol = mix(wetCol, mid, dots(q + 97., 11., size1, .45) * .6 * (1. - night * .9)); // pale dots on dark, wet sand look like stars
-  wetCol = mix(wetCol, deeper, (1. - smoothstep(.035, .075, stroke)) * broken * .35);
+  vec3 wetCol = mix(soaked, deep, smoothstep(.46, .72, dune) * .4);
+  wetCol *= 1. + speck * .09;
   wetCol = mix(wetCol, deeper, smoothstep(.12, .16, -facing) * .7);
   wetCol = mix(wetCol, mid, smoothstep(.12, .16, facing) * .6);
   damp = max(damp, smoothstep(.34, .42, dug.w + (noise(q / 11.) - .5) * .16) * mix(.45, 1., smoothstep(.3, .8, dug.w)));
-  float film = 1. - smoothstep(-.0015, .0015, v - line - .012 - ebb * .05 - (noise(vec2(u * 7., time * .12)) - .5) * .016);
-  wetCol = mix(wetCol, mix(vec3(.74, .80, .74), vec3(.03, .17, .27), night), film * mix(.55, .8, night));
-  col = mix(col, wetCol, damp);
-  if (left > 0. && v < most) col = mix(col, mix(vec3(1., .99, .95), vec3(.10, .42, .56), night), strand(q) * smoothstep(0., .012, most - v) * .8);
+  // The water has only just left this sand, so it still shines with the sky, in streaks that run down to the sea
+  float behind = max(v - line, 0.), fresh = exp(-behind * mix(34., 9., ebb)) * mix(.55, 1., noise(vec2(u * 26., v * 9. - time * .02)));
+  float wide = 1. - smoothstep(.2, .5, abs(noise(vec2(u * 5., v * 22.)) - .5));
+  vec3 sheen = mix(mix(vec3(.93, .92, .86), vec3(.05, .13, .22), night), vec3(.96, .70, .56), dusk * .75);
+  wetCol = mix(wetCol, sheen, fresh * (.34 + .22 * wide + .14 * ebb) * (1. - smoothstep(.2, .6, abs(facing))));
+  // The edge of the water stands a little proud of the sand, and throws a thin shadow
+  wetCol *= 1. - .22 * step(line, v) * exp(-behind * size.y / 2.6) * (1. - night);
+  // Near the water the sand is darker, with black sand among it: long streaks that the waves have sorted, and loose dark grains
+  float shoreK = smoothstep(usual + .075, usual - .035, v + (noise(vec2(u * 5. + 3., u * 2.)) - .5) * .03);
+  wetCol *= 1. - vec3(.17, .19, .20) * shoreK * (1. - .5 * night);
+  float lie = v * 58. + noise(vec2(u * 3.1, v * 8.)) * 5. + noise(vec2(u * 11., v * 20.)) * 1.4;
+  float streak = smoothstep(.48, .78, noise(vec2(u * 4. + lie * .15, lie)) * .72 + noise(vec2(u * 23., lie * 2.3)) * .28) * smoothstep(.26, .56, fbm(vec2(u * 2.6 + 7., v * 9.)));
+  float black = shoreK * clamp(streak * (.55 + .75 * noise(q / 1.5)) * .72 + smoothstep(.45, 1., hash(floor(q * 1.6) + 31.)) * .20 * smoothstep(.3, .7, fbm(vec2(u * 4., v * 24.))), 0., .8);
+  wetCol = mix(wetCol, mix(vec3(.20, .165, .15), vec3(.010, .013, .030), night), black);
+  col = mix(col, wetCol, max(damp, shoreK * .55));
+  if (left > 0. && v < most) col = mix(col, mix(vec3(1., .99, .95), vec3(.10, .42, .56), night), strand(q) * smoothstep(0., .02, most - v) * .85);
   // Water standing in a trench, with a few pale lines drifting on it
   float pooled = smoothstep(.93, .96, dug.w);
   vec3 pond = mix(vec3(.345, .735, .760), vec3(.030, .150, .240), night);
@@ -167,9 +190,9 @@ vec3 sandAt(vec2 q, float u, float line, vec4 dug) {
 
   // Plankton left on the wet sand, and stirred up wherever the sand is moved: a soft bloom, never dots
   float bloom = smoothstep(.42, .78, fbm(vec2(u * 5. + time * .03, v * 17. - time * .05)));
-  col += vec3(.01, .11, .17) * bloom * night * damp * exp(-max(v - line, 0.) * 9.);
+  col += vec3(.01, .11, .17) * bloom * night * damp * exp(-abs(v - line) * 9.);
   col += vec3(.01, .15, .22) * min(1., dug.w * 5.) * (1. - .75 * smoothstep(.2, .3, dug.w)) * night * smoothstep(.15, .85, noise(q / 11. + time * .15)) * .6;
-  col += vec3(.02, .20, .32) * exp(-max(v - line, 0.) * 15.) * night * .40;
+  col += vec3(.02, .20, .32) * exp(-abs(v - line) * 15.) * night * .40;
   return col;
 }
 
@@ -202,9 +225,9 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
   vec2 w = vec2(wx * 2.4, z * 5.2 + time * .42);
   w += (vec2(noise(w * .7 + 3.), noise(w * .7 + 11.)) - .5) * 1.5;
   float slope = cos(w.y * 1.7 + w.x * .6) * .42 + cos(w.y * 3.1 - w.x * 1.3 + time * .5) * .30 + cos(w.y * 5.3 + w.x * 2.9 - time * .4) * .20;
-  slope += (noise(vec2(wx * 13., z * 24. + time * 1.1)) - .5) * .55;
-  float lit = smoothstep(.10, .24, slope) * .55 + smoothstep(.46, .58, slope) * .45;
-  float shade = smoothstep(.12, .30, -slope) * .6 + smoothstep(.5, .62, -slope) * .4;
+  slope += (noise(vec2(wx * 13., z * 24. + time * 1.1)) - .5) * .55 + (noise(vec2(wx * 34. + time * .3, z * 52. - time * .9)) - .5) * .50;
+  float lit = smoothstep(-.05, .42, slope) * .55 + smoothstep(.34, .80, slope) * .45;
+  float shade = smoothstep(-.02, .46, -slope) * .6 + smoothstep(.38, .84, -slope) * .4;
 
   // Deep blue out at sea, turquoise over the sandbank, almost clear at the edge
   vec3 day = mix(vec3(.035, .31, .57), vec3(.04, .53, .70), smoothstep(0., .38, t));
@@ -223,39 +246,40 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
   // Light on the water under the sun or moon, broken into dashes
   float dx = (q.x - sun.x * size.x) / size.y;
   float path = exp(-dx * dx * mix(90., 14., t)), low = 4. * night * (1. - night);
-  float dash = noise(vec2(wx * 8., z * 30. + time * 1.5)) * .65 + slope * .28;
-  float glint = smoothstep(.50, .56, dash + path * .16 - .06) * path;
+  float dash = noise(vec2(wx * 17., z * 34. + time * 1.1)) * .42 + noise(vec2(wx * 41. - time * .4, z * 61. + time * .8)) * .24 + slope * .22;
+  float glint = smoothstep(.40, .60, dash + path * .16 - .06) * path;
   col = mix(col, mix(vec3(1., .985, .88), vec3(.62, .74, .90), night), glint * mix(.85, .55, night));
   // The setting sun lays a warm road on the water
   col = mix(col, vec3(1., .70, .40), low * path * (.22 + .6 * smoothstep(.40, .52, dash)) * (1. - t * .55) * (1. - smoothstep(.3, .55, night)));
 
   // Breakers: each has a shaded face, a thick white lip and a net of foam behind it
-  float phase = z * 1.75 + time * .115 + noise(vec2(wx * 1.1, 2.)) * .75 + noise(vec2(wx * 4., 8.)) * .16 + (noise(vec2(wx * 13., z * 2. + time * .2)) - .5) * .07;
+  float phase = z * 1.75 + time * .078 + noise(vec2(wx * 1.1, 2.)) * .75 + noise(vec2(wx * 4., 8.)) * .16 + (noise(vec2(wx * 13., z * 2. + time * .2)) - .5) * .07;
   float id = floor(phase), f = fract(phase);
-  float force = smoothstep(.10, .55, t) * smoothstep(.22, .58, noise(vec2(wx * 1.5 + id * 7.3, id * 3.1))) * (1. - smoothstep(1., 1.35, far));
+  float force = smoothstep(.30, .72, t) * smoothstep(.22, .58, noise(vec2(wx * 1.5 + id * 7.3, id * 3.1))) * (1. - smoothstep(1., 1.35, far));
   float ragged = noise(vec2(wx * 16. + id * 5., f * 9. + time * .4));
   float face = smoothstep(.0, .05, f) * (1. - smoothstep(.10, .13, f)) * force;
   float lipEnd = .115 + (.03 + .13 * ragged) * force;
-  float lip = smoothstep(.085, .10, f + (ragged - .5) * .03) * (1. - smoothstep(lipEnd, lipEnd + .02, f)) * step(.05, force);
-  lip *= smoothstep(.05, .3, force);
+  float lip = smoothstep(.08, .105, f + (ragged - .5) * .03) * (1. - smoothstep(lipEnd - .02, lipEnd + .05, f + (noise(vec2(wx * 60., f * 40.)) - .5) * .05)) * step(.05, force);
+  lip *= smoothstep(.05, .3, force) * mix(1., .55 + .7 * noise(q / 2.1), smoothstep(.3, .8, t));
   float web = near > 0. ? net(vec2(wx * 9., z * 13. + time * .10), .20) : 0.;
   float trail = web * force * smoothstep(.10, .16, f) * (1. - smoothstep(.22, .72, f)) * smoothstep(.2, .5, t);
   col = mix(col, mix(vec3(.02, .50, .60), vec3(.006, .05, .085), night), face * .62);
   // A faint net everywhere, like light through shallow water
-  float light = web * smoothstep(.30, .9, t) * smoothstep(.35, .65, noise(vec2(wx * 1.7, z * 2.4 - time * .05)));
+  float light = web * smoothstep(.30, .9, t) * smoothstep(.35, .65, noise(vec2(wx * 1.7, z * 2.4 - time * .05))) * (1. - .6 * sheet);
 
-  // The edge of the water: a thick rim, an older line behind it, lace between
+  // The edge of the water: a thin bright line of bubbles, froth trailing behind it, and then clear water
   float d = max(line - v, 0.) * size.y, wob = noise(vec2(q.x * .021, time * .16)), fine = noise(vec2(q.x * .085, time * .3 + 5.));
   float thin = ebb * sheet; // running back, the water is only a film, with hardly any foam at its edge
-  float rim = 1. - smoothstep(0., 1.8, d - (4. + wob * 9. + fine * 5.) * (1. - .8 * thin));
-  float old = 25. + wob * 26. + fine * 6.;
-  float second = (1. - smoothstep(.8, 2.4, abs(d - old) - fine * 1.8)) * smoothstep(.25, .5, noise(vec2(q.x * .03 + 9., time * .1)));
-  float lace = net(vec2(q.x / 21., d / 11. - time * .18), .26) * (1. - smoothstep(old - 10., old, d));
+  float turn = turnOf(u), rushing = max(1. - smoothstep(.2, .6, turn), step(.02, tide) * (1. - ebb)); // the most froth is on water that runs up
+  float thick = (1.6 + wob * 4. + fine * 3.) * mix(.55, 1.35, rushing) * (1. - .7 * thin);
+  float rim = (1. - smoothstep(thick * .35, thick, d)) * (.72 + .4 * noise(q / 1.7));
+  float reachBack = mix(16., 46., wob) * mix(.6, 1.3, rushing) * (1. + 2.4 * smoothstep(.05, .4, tide));
+  float lace = d < reachBack * 3. ? froth(vec2(q.x, d * 1.3 - time * 1.5), mix(.42, .80, rushing) * exp(-d / reachBack)) : 0.;
+  // An older row of foam that the last run left floating
+  float old = 34. + wob * 34. + fine * 7., second = exp(-pow((d - old) / (3. + 5. * fine), 2.)) * smoothstep(.35, .7, noise(vec2(q.x * .03 + 9., time * .1))) * (.35 + .8 * noise(q / 2.3));
   rim *= 1. - .45 * thin; lace *= 1. - thin; second *= 1. - thin;
-  if (thin > 0. && left > 0.) lace += strand(q) * thin * (1. - smoothstep(50., 170., d));
-  // It drains in long streaks, straight down the beach
-  float streak = smoothstep(.60, .74, noise(vec2(q.x * .07 + noise(vec2(q.x * .02, q.y * .012)) * 3., q.y * .011 + time * .55))) * thin;
-  float foam = clamp(rim + lace * .85 + second * .75, 0., 1.);
+  if (thin > 0. && left > 0.) lace += strand(q) * thin * .8 * (1. - smoothstep(50., 170., d));
+  float foam = clamp(rim + lace * .95 + second * .6, 0., 1.);
 
   // Ripples from the visitor's hand
   float ring = 0., bloom = 0.;
@@ -269,11 +293,9 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
 
   float white = clamp(lip + trail * .8 + foam, 0., 1.);
   vec3 bright = mix(col, vec3(.74, .96, .93), light * .45);
-  bright = mix(bright, vec3(.70, .88, .92), smoothstep(.0, 1.6, d - 4. - wob * 9. - fine * 5.) * exp(-abs(d - 8. - wob * 9.) / 5.) * .35);
-  bright = mix(bright, mix(vec3(.80, .93, .96), vec3(1.), smoothstep(.25, .6, ragged + rim * .4)), white);
+  bright = mix(bright, mix(mix(vec3(.84, .94, .96), vec3(.98, .97, .93), max(thin, exp(-d / 60.))), vec3(1.), smoothstep(.25, .6, ragged + rim * .4)), white * .96);
   bright = mix(bright, vec3(.93, 1., .99), clamp(ring, 0., 1.) * .6);
 
-  bright = mix(bright, vec3(.86, .97, .94), streak * .26);
   bright *= mix(vec3(1.), vec3(1., .90, .83), low * .8);
 
   // At night, anything that moves the water makes the plankton glow
@@ -285,13 +307,19 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
   glow *= pulse;
   glow += light * (.12 + patchy * .30) + dust * .45 + patchy * near * .10 + lit * patchy * near * .12;
   glow += bloom * (.55 + slope * .3 + web * .35) + ring * .75;
-  glow += streak * .22;
   vec3 plankton = col + vec3(.01, .23, .56) * glow + vec3(.04, .60, .70) * glow * glow + vec3(.55, .5, .42) * pow(min(glow, 1.35), 4.) * .30;
   col = mix(bright, plankton, smoothstep(.35, 1., night));
 
-  // Thin water at the edge lets the sand through
-  float body = mix(smoothstep(0., 60., d) * .62 + .38, smoothstep(0., 260., d) * .42 + .16, thin);
-  return d > 60. && thin <= 0. ? col : mix(sandAt(q, u, line, dug), col, clamp(body + foam + streak * .2, 0., 1.));
+  // Thin water at the edge is clear: the sand shows through it, moved about a little by the ripples, and it takes on colour as it gets deeper
+  float deep = d * 900. / size.y;
+  // Of a wave that runs up the beach, only the first quarter is deep enough to be blue. The rest is a clear film over the sand
+  float along = (v - rest) / max(line - rest, .001) + (noise(vec2(u * 5., time * .12)) - .5) * .10, film = smoothstep(.08, .40, along) * smoothstep(0., .10, tide);
+  if (deep > 84. && film <= 0.) return col;
+  float body = mix(mix(.12, 1., smoothstep(-6., 70., deep + slope * 12.)), mix(.05, .13, smoothstep(0., 160., d)), film);
+  body = max(body, night * smoothstep(0., 46., d) * mix(.8, .08, film));
+  vec2 bent = q + vec2(noise(q / 13. + time * .5) - .5, noise(q / 11. - time * .4) - .5) * min(d * .12, 7.);
+  vec3 under = sandAt(bent, u, line, dug) * (1. + (smoothstep(.55, .85, noise(bent / vec2(34., 9.) + vec2(time * .10, -time * .22)) * .6 + noise(bent / vec2(13., 5.) - time * .15) * .4) * .10 - .05) * film);
+  return mix(under, col, clamp(body + max(foam, white), 0., 1.));
 }
 
 void main() {

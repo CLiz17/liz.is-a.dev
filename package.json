@@ -11,8 +11,8 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
-    "@fontsource-variable/geist-mono": "^6.0.1",
     "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/im-fell-english": "^6.0.0",
     "@fontsource/instrument-serif": "^6.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.3",

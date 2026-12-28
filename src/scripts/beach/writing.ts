@@ -1,7 +1,8 @@
 // Words pressed into the sand for good. The page's own text says what they are and where they go,
 // and nothing on the beach moves them. Castles stand behind them.
 
-const PAD = 12, FAINT = 0.62; // PAD: room around a word for its pale edge. FAINT: how strong the quiet line is
+const PAD = 12, FAINT = 0.88; // PAD: room around a word for its pale edge. FAINT: how strong the quiet line is
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const sheet = () => { const canvas = document.createElement('canvas'); return { canvas, c: canvas.getContext('2d')! }; };
 
 interface Word {
@@ -10,7 +11,7 @@ interface Word {
 }
 
 export function createWriting(source: HTMLElement) {
-  const day = sheet(), dark = sheet();
+  const day = sheet(), low = sheet(), dark = sheet();
   let words: Word[] = [], ratio = 1;
 
   return {
@@ -53,7 +54,7 @@ export function createWriting(source: HTMLElement) {
       const row = Math.max(...words.map((w) => w.tall)) + PAD * 2;
       let x = 0, y = 0;
       for (const w of words) { if (x + w.width + PAD * 2 > 1000) { x = 0; y += row; } w.atX = x; w.atY = y; x += Math.ceil(w.width + PAD * 2); }
-      for (const s of [day, dark]) { s.canvas.width = 1000 * ratio; s.canvas.height = Math.ceil((y + row) * ratio); }
+      for (const s of [day, low, dark]) { s.canvas.width = 1000 * ratio; s.canvas.height = Math.ceil((y + row) * ratio); }
       const write = ({ c }: typeof day, colour: string, down: number, blur = 0, glow = 'transparent') => {
         c.setTransform(ratio, 0, 0, ratio, 0, 0);
         c.fillStyle = colour; c.shadowColor = glow; c.shadowBlur = blur * ratio;
@@ -65,16 +66,23 @@ export function createWriting(source: HTMLElement) {
         }
         c.shadowBlur = 0;
       };
-      // By day solid dark lettering, with a lit lip along the lower edge and a little pale sand around it
+      // By day brown lettering, with a little pale sand around it
       const { c } = day;
-      write(day, '#3a2110', 0);
+      write(day, '#54301a', 0);
       c.globalCompositeOperation = 'destination-over'; write(day, '#fff4d6', 1.2); write(day, '#f8e6bf', 0, 5, '#f8e6bf');
       c.globalCompositeOperation = 'source-over';
+      // Deeper on the warm sand of the evening
+      write(low, '#3d2010', 0);
       // At night, plain white
       write(dark, '#ffffff', 0);
     },
-    /** The words stay as they are when a wave runs over them, so they can always be read. */
-    draw(c: CanvasRenderingContext2D, night: number) {
+    /** The words stay as they are when a wave runs over them, so they can always be read. When the page opens they come up
+     *  with the first wave: `k` is the seconds since the first word began to show. */
+    draw(c: CanvasRenderingContext2D, night: number, k: number | null = null) {
+      const left = Math.min(...words.map((w) => w.x)), wide = Math.max(1, ...words.map((w) => w.x + w.width - left));
+      const lines = [...new Set(words.map((w) => Math.round(w.y)))].sort((a, b) => a - b);
+      /** How strong a word is by now: each line follows the one above it, from left to right. */
+      const there = (w: Word) => (k === null ? 1 : clamp((k - lines.indexOf(Math.round(w.y)) * 1.1 - 0.9 * ((w.x - left) / wide)) / 1.3));
       const evening = Math.max(0, 1 - Math.abs(night - 0.3) / 0.3);
       const put = (s: typeof day, w: Word, alpha: number) => {
         if (alpha <= 0.01) return;
@@ -86,8 +94,10 @@ export function createWriting(source: HTMLElement) {
       night = Math.max(0, Math.min(1, (night - 0.42) / 0.16));
       c.save();
       for (const w of words) {
-        put(day, w, 1 - night);
-        put(dark, w, night);
+        const strong = there(w);
+        put(day, w, (1 - night) * strong);
+        put(low, w, Math.min(1, evening * 1.4) * (1 - night) * strong);
+        put(dark, w, night * strong);
       }
       c.restore();
     },
