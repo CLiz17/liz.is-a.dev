@@ -225,7 +225,7 @@ export function createPainter(c: CanvasRenderingContext2D) {
   const shadeOf = (x: number, y: number, s: number) => shadow(x - 78 * s, y + 8 * s, 150 * s, 30 * s, 0.3 - night * 0.05);
 
   /** `full` is how much sand it carries, 0 to 1, and `water` how much water. Over a castle it casts no shadow on the ground. */
-  function bucket(x: number, y: number, s: number, full: number, up = 0, tip = 0, over = false, water = 0) {
+  function bucket(x: number, y: number, s: number, full: number, up = 0, tip = 0, over = false, water = 0, contents?: (s: number) => void) {
     if (!over) shadow(x - 9 * s, y + 1 * s, 27 * s, 6.5 * s, 0.38);
     c.save(); c.translate(x, y - up - 20 * s); c.rotate(tip); c.translate(0, 20 * s);
     const body = mix([244, 116, 112], [140, 62, 92], night), deep = mix([214, 82, 90], [92, 40, 72], night);
@@ -255,6 +255,11 @@ export function createPainter(c: CanvasRenderingContext2D) {
       const wide = (11 + 6.6 * Math.min(1, full * 1.6)) * s, heap = Math.max(0, full - 0.45) * 16 * s;
       c.beginPath(); c.ellipse(0, -36.4 * s, wide, 3.9 * s, 0, 0, Math.PI); c.ellipse(0, -36.4 * s, wide, 3.2 * s + heap, 0, Math.PI, 0); c.closePath();
       sand(bands(-wide, wide, dark, mid, light));
+    }
+    if (contents) {
+      // What has been collected shows over the rim, and the front of the bucket hides the rest
+      c.beginPath(); c.rect(-60 * s, -160 * s, 120 * s, 123.4 * s); c.ellipse(0, -36.6 * s, 17.8 * s, 4.1 * s, 0, 0, Math.PI); c.clip();
+      c.translate(0, -36.6 * s - (water > 0.04 ? 0 : Math.max(0, full - 0.45) * 10 * s)); contents(s);
     }
     c.restore();
   }

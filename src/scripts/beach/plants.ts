@@ -56,16 +56,18 @@ export function drawPlant(c: CanvasRenderingContext2D, p: Plant, x: number, y: n
   c.restore();
 }
 
-/** The shade of a palm's crown, lying flat on the sand. Drawn once as a solid shape, so its leaves never darken each other. */
+/** The shade of two palms side by side, lying flat on the sand: how far each crown is from the middle, across and down, its size and its turn. */
+const CROWNS = [[10, 6, 1.8, 0.25], [290, -78, 1.35, 1.3]] as const;
+/** Drawn once as a solid shape, so the leaves never darken each other, then blurred: the leaves are high up, so their edges are soft by the time they reach the sand. */
 export function createShade() {
-  const L = 200, canvas = document.createElement('canvas'); canvas.width = L * 4; canvas.height = L * 2;
-  const c = canvas.getContext('2d')!;
+  const L = 200, wide = 900, deep = 380, canvas = document.createElement('canvas'); canvas.width = wide * 2; canvas.height = deep * 2;
+  const c = canvas.getContext('2d')!, soft = document.createElement('canvas'); soft.width = wide; soft.height = deep;
   let dark: boolean | null = null;
   const paint = () => {
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, L * 4, L * 2); c.setTransform(2, 0, 0, 0.9, L * 2, L);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, wide * 2, deep * 2);
     c.fillStyle = dark ? 'rgb(5 7 20)' : 'rgb(150 96 58)';
-    for (let n = 0; n < 9; n++) {
-      const start = (n / 9) * Math.PI * 2 + (chance(n + 3) - 0.5) * 0.35, long = L * (0.74 + 0.2 * chance(n + 8)), turn = (chance(n + 5) - 0.5) * 1.1;
+    for (const [ox, oy, size, twist] of CROWNS) { c.setTransform(2 * size, 0, 0, 0.9 * size, wide + ox * 2, deep + oy * 2); for (let n = 0; n < 9; n++) {
+      const start = twist + (n / 9) * Math.PI * 2 + (chance(n + 3) - 0.5) * 0.35, long = L * (0.74 + 0.2 * chance(n + 8)), turn = (chance(n + 5) - 0.5) * 1.1;
       let x = 0, y = 0;
       for (let i = 0; i < 26; i++) {
         const t = i / 26, a = start + turn * t, step = long / 26, size = long * (0.06 + 0.21 * Math.sin(Math.PI * Math.min(1, t * 0.88 + 0.08))), nx = x + Math.cos(a) * step, ny = y + Math.sin(a) * step;
@@ -76,13 +78,15 @@ export function createShade() {
         }
         x = nx; y = ny;
       }
-    }
-    c.beginPath(); c.ellipse(0, 0, 11, 11, 0, 0, 7); c.fill();
+    } c.beginPath(); c.ellipse(0, 0, 11, 11, 0, 0, 7); c.fill(); }
+    // Many faint copies, spread out from the middle. (Safari has no blur for a canvas.)
+    const b = soft.getContext('2d')!, copies = 48; b.clearRect(0, 0, wide, deep); b.globalCompositeOperation = 'lighter'; b.globalAlpha = 1 / copies;
+    for (let i = 0; i < copies; i++) { const r = 3.6 * Math.sqrt(i / copies), a = i * 2.4; b.drawImage(canvas, Math.cos(a) * r, Math.sin(a) * r * 0.6, wide, deep); }
   };
   return (to: CanvasRenderingContext2D, x: number, y: number, s: number, night: number, time: number, wind: number) => {
     if (dark !== night > 0.5) { dark = night > 0.5; paint(); }
     const sway = Math.sin(time * 0.6) * 1.5 + wind * (9 + 2 * Math.sin(time * 3));
-    to.save(); to.globalAlpha = dark ? 0.26 : 0.27; to.translate(x + sway * s, y); to.transform(1, 0, -sway * 0.004, 1, 0, 0);
-    to.drawImage(canvas, -L * s, -L * 0.5 * s, L * 2 * s, L * s); to.restore();
+    to.save(); to.globalAlpha = dark ? 0.4 : 0.38; to.translate(x + sway * s, y); to.transform(1, 0, -sway * 0.004, 1, 0, 0);
+    to.drawImage(soft, (-wide / 2) * s, (-deep / 2) * s, wide * s, deep * s); to.restore();
   };
 }

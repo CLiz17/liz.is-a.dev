@@ -70,24 +70,15 @@ vec3 skyAt(vec2 q, float u) {
   float disc = smoothstep(.036, .034, d) * step(.5, night);
   col += vec3(.45, .6, .85) * exp(-d * 9.) * .28 * rise;
 
-  // Stars: many small ones, and a few large ones that sparkle
+  // Small, faint stars, and few of them, so the constellations in sky.ts stand out
   float clear = (1. - pow(y, 3.) * .8) * smoothstep(.955, .90, y);
   clear *= max(smoothstep(170., 200., abs(q.x - size.x * .5)), smoothstep(20., 34., abs(q.y - 43.))); // the menu
-  vec3 stars = vec3(0.);
-  for (int layer = 0; layer < 2; layer++) {
-    float big = float(layer), pitch = mix(24., 105., big);
-    vec2 cell = q / pitch + big * 40., id = floor(cell), r = hash2(id + 3.1);
-    vec2 p = (fract(cell) - .5 - (r - .5) * .7) * pitch;
-    float h = hash(id), l = length(p);
-    float twinkle = .72 + .28 * sin(time * (.8 + h * 2.) + h * 60.);
-    float core = smoothstep(mix(1.15, 1.9, big) + r.x * .5, .1, l);
-    float halo = exp(-l * mix(1.1, .42, big)) * mix(.35, .55, big);
-    float rays = big * (exp(-abs(p.x) * 2.2 - abs(p.y) * .26) + exp(-abs(p.y) * 2.2 - abs(p.x) * .26)) * .6;
-    vec3 tint = mix(vec3(.70, .84, 1.), vec3(1., .92, .80), step(.72, r.y));
-    stars += tint * (core * 1.35 + halo + rays) * twinkle * step(mix(.42, .5, big), h) * (.5 + .5 * r.x + .3 * big);
-  }
+  vec2 cell = q / 38., id = floor(cell), r = hash2(id + 3.1);
+  float h = hash(id), l = length((fract(cell) - .5 - (r - .5) * .7) * 38.);
+  float twinkle = .8 + .2 * sin(time * (.6 + h * 1.4) + h * 60.);
+  vec3 stars = mix(vec3(.70, .84, 1.), vec3(1., .92, .80), step(.72, r.y)) * smoothstep(.95 + r.x * .3, .1, l) * twinkle * step(.5, h) * (.22 + .4 * r.x);
   float band = smoothstep(.42, .78, fbm(vec2(u * 1.4 + q.y / size.y * 1.8, q.y / size.y * 3. - u)));
-  col += (stars * clear + band * vec3(.045, .06, .11) * (1. - y)) * rise * (1. - disc);
+  col += (stars * clear + band * vec3(.022, .03, .055) * (1. - y)) * rise * (1. - disc);
   col = mix(col, vec3(.93, .94, .90) - (fbm(s * 38. + 4.) - .5) * .32, disc);
 
   // Clouds, thicker towards the horizon
