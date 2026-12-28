@@ -16,20 +16,17 @@ import magnifier from '../assets/treasure/magnifier.webp';
 import map from '../assets/treasure/map.webp';
 import mask from '../assets/treasure/mask.webp';
 import spoon from '../assets/treasure/spoon.webp';
-/** The titles of work that is not public yet. The file stays on this computer, so without it the plain wording below is shown. */
-const own = Object.values(import.meta.glob<Record<string, { name: string }>>('../data/unreleased.json', { eager: true, import: 'default' }))[0] ?? {};
-/** What lies in the gold, from the back to the front: what it is, where and when it was made, one line on what it does, and where to see it. The things at the `rear` have more of the gold in front of them. `at` is the middle, the foot and the width, in shares of the picture, and how far it leans. */
-interface Thing { id: string; art: ImageMetadata; name: string; also?: string; side?: string; about: string; links?: [string, string][]; rear?: boolean; at: number[] }
-const all: Thing[] = [
+/** What lies in the gold, from the back to the front: what it is, where and when it was made, one line on what it does, and where to see it. A click on a thing that `opens` goes straight to its link. The things at the `rear` have more of the gold in front of them. `at` is the middle, the foot and the width, in shares of the picture, and how far it leans. */
+interface Thing { id: string; art: ImageMetadata; name: string; also?: string; side?: string; about: string; links?: [string, string][]; opens?: boolean; rear?: boolean; at: number[] }
+const things: Thing[] = [
   { id: 'map', art: map, name: 'Bon Voyage Map', also: 'Experience', about: 'Click to view it', rear: true, at: [30, 50.3, 6.6, -4] },
-  { id: 'spoon', art: spoon, name: 'Tremor Control Spoon', about: 'A spoon that steadies hand tremor for Parkinson’s patients.', links: [['Check out the project', 'https://github.com/CLiz17/tremor-control-spoon-v1'], ['See the demo video', 'https://youtu.be/UNjFe0RsDr0']], rear: true, at: [44.2, 50.6, 6, 4] },
-  { id: 'magnifier', art: magnifier, name: 'Infrastructure Alerting', side: 'Accenture, Aug 2024 – Present', about: 'Checks cloud infrastructure for unplanned changes and alerts the team.', rear: true, at: [68, 50.5, 10.5, 5] },
-  { id: 'letter', art: letter, name: 'The Captain’s Letter', also: 'Resume', about: 'My whole story on one page.', links: [['Break the seal and read it', '/liz-resume.pdf']], at: [36.4, 57.6, 13.2, -4] },
+  { id: 'spoon', art: spoon, name: 'Tremor Control Spoon', about: 'A spoon that steadies hand tremor for Parkinson’s patients.', links: [['Check out the project', 'https://github.com/CLiz17/tremor-control-spoon-v1'], ['Watch the demo video', 'https://youtu.be/CYt_tul4owQ']], rear: true, at: [44.2, 50.6, 6, 4] },
+  { id: 'magnifier', art: magnifier, name: 'Terraform Drift Detection System', side: 'Accenture, Aug 2024 – Present', about: 'Checks cloud infrastructure for unplanned changes and alerts the team.', rear: true, at: [68, 50.5, 10.5, 5] },
+  { id: 'letter', art: letter, name: 'The Captain’s Letter', also: 'Resume', about: 'My whole story on one page.', links: [['Break the seal and read it', '/liz-resume.pdf']], opens: true, at: [36.4, 57.6, 13.2, -4] },
   { id: 'mask', art: mask, name: 'Deepfake Detection System', about: 'B.Tech Capstone Project, IIT Palakkad', links: [['Check out the project', 'https://github.com/CLiz17/densenet-deepfake']], at: [51.9, 54.8, 13.6, -3] },
   { id: 'camera', art: camera, name: 'Beyond IntelliSystem', side: 'Kerala Police Cyberdome, HacKP 2024', about: 'Finds faces and reads number plates in live CCTV feeds.', at: [62.2, 56.8, 11, 3] },
-  { id: 'coin', art: coin, name: 'Azure Cost Advisor', side: 'Accenture, Aug 2024 – Present', about: 'Finds wasted cloud spend and suggests fixes.', at: [71.6, 58, 10.4, 6] },
+  { id: 'coin', art: coin, name: 'CloudSense AI', also: 'Azure Cost Advisor', side: 'Accenture, Aug 2024 – Present', about: 'Finds wasted cloud spend and suggests fixes.', at: [71.6, 58, 10.4, 6] },
 ];
-const things = all.map((t) => ({ ...t, ...own[t.id] }));
 const places = [
   { name: 'Kerala Police Cyberdome', side: 'Jun 2020 – May 2024', about: 'Software Engineer', wide: [18, 61.2], tall: [31, 26.6] },
   { name: 'Freelance', side: '2020 – Present', about: 'Engineer and Growth Consultant', wide: [49.5, 37.3], tall: [70, 39.3] },
@@ -49,7 +46,7 @@ const ways = [
     <div class="scene">
       <img src={back.src} width={back.width} height={back.height} alt="" loading="lazy" />
       {[true, false].map((rear) => <>
-      {things.filter((t) => !!t.rear === rear).map((t) => <button type="button" class:list={['thing', t.id]} data-tells={t.id} aria-label={t.also ? `${t.name} (${t.also})` : t.name} style={`left:${t.at[0]}%;bottom:${100 - t.at[1]!}%;width:${t.at[2]}%;--lean:${t.at[3]}deg`}><img src={t.art.src} width={t.art.width} height={t.art.height} alt="" loading="lazy" /></button>)}
+      {things.filter((t) => !!t.rear === rear).map((t) => { const Tag = t.opens ? 'a' : 'button'; return <Tag {...(t.opens ? { href: t.links![0]![1], target: '_blank', rel: 'noopener' } : { type: 'button' })} class:list={['thing', t.id]} data-tells={t.id} aria-label={t.also ? `${t.name} (${t.also})` : t.name} style={`left:${t.at[0]}%;bottom:${100 - t.at[1]!}%;width:${t.at[2]}%;--lean:${t.at[3]}deg`}><img src={t.art.src} width={t.art.width} height={t.art.height} alt="" loading="lazy" /></Tag>; })}
       <img class="gold" src={(rear ? mid : front).src} width={front.width} height={front.height} alt="" loading="lazy" />
       </>)}
     </div>
@@ -65,13 +62,14 @@ const ways = [
     </svg>)}
     <p class="title">Bon Voyage Map <small>(Experience)</small></p>
     {places.map((p, i) => <button type="button" class:list={['place', `land${i + 1}`]} data-tells={p.name} data-name={p.name} data-about={p.about} style={put(p)}><b>{p.name}</b><i>{p.side}</i></button>)}
-    {inside.map((p) => <button type="button" class="place inside land3" data-tells={`on-${p.id}`} style={put(p)}><i>{p.name.split(':')[0]}</i></button>)}
+    {inside.map((p) => <button type="button" class="place inside land3" data-tells={`on-${p.id}`} style={put(p)}><i>{p.name}</i></button>)}
     <div class="story" aria-live="polite">
       {places.map((p) => <p data-note={p.name} hidden><b>{p.name}</b><span>{p.about}</span><i>{p.side}</i></p>)}
-      {inside.map((p) => <p data-note={`on-${p.id}`} hidden><b>{p.name}</b><span>{p.about}</span><i>{p.side}</i></p>)}
+      {inside.map((p) => <p data-note={`on-${p.id}`} hidden><b>{p.name}{p.also && <small> ({p.also})</small>}</b><span>{p.about}</span><i>{p.side}</i></p>)}
     </div>
     <button type="button" class="back">‹ Back to the chest</button>
   </div>
+  <div class="film"><div data-film></div><button type="button">‹ Back to the chest</button></div>
   <button type="button" class="shut" aria-label="Close">×</button>
 </dialog>
 <style>
@@ -80,12 +78,17 @@ const ways = [
     width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; background: none; color: #3a2110; outline: none;
     &[open] { display: grid; place-items: center; }
     &::backdrop { background: radial-gradient(circle at 50% 42%, rgb(94 50 16 / .62), rgb(18 9 10 / .88) 68%); } /* as if by candle light */
-    &[data-view="chest"] .chart, &[data-view="map"] .chest { display: none; }
+    &:not([data-view="chest"]) .chest, &:not([data-view="map"]) .chart, &:not([data-view="film"]) .film { display: none; }
   }
   .shut { position: absolute; top: .75rem; right: .75rem; width: 44px; height: 44px; font-size: 30px; line-height: 1; color: #fff; cursor: pointer; }
   :global(body:has(#map[open]) #theme) { visibility: hidden; }
   img { display: block; width: 100%; height: auto; -webkit-user-drag: none; user-select: none; }
 
+  .film {
+    width: min(60rem, 100vw - 1.5rem, (100dvh - 8rem) * 16 / 9);
+    & > div { aspect-ratio: 16 / 9; background: #120a08; border: 6px solid #6b4423; border-radius: 6px; } & :global(iframe) { display: block; width: 100%; height: 100%; border: 0; }
+    & > button { min-height: 44px; margin-top: .4rem; cursor: pointer; font: italic 400 19px/1 "IM Fell English", Georgia, serif; color: #f0dcae; }
+  }
   .chest { width: min(46rem, 100vw - 1rem, (100dvh - 9.5rem) * 1.12); animation: rise .5s cubic-bezier(.2, 1.3, .4, 1); }
   @keyframes rise { from { transform: translateY(40px) scale(.86); opacity: 0; } }
   /* The picture has room all round the chest, which is let run out of the box so the chest itself is large */
@@ -103,7 +106,7 @@ const ways = [
     & b { display: block; font: 400 1.35em/1.1 "IM Fell English", Georgia, serif; } & :is(i, span) { display: block; } & :is(i, span, a) { font-size: max(13px, .82em); } & i { color: #5e3a1c; } & small { font-size: .74em; color: #6b4423; }
   }
   [data-note=""] { font: italic 400 1.35em/1.2 "IM Fell English", Georgia, serif; color: #6b4423; }
-  a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; display: inline-block; margin: 0 .5em; }
+  .tag a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; display: inline-block; margin: 0 .5em; }
   .title small { font-size: .7em; }
 
   .chart {
@@ -127,7 +130,7 @@ const ways = [
   }
   .place b { max-width: 7.2em; white-space: normal; text-wrap: balance; }
   .inside { width: 13.5%; padding-inline: 0; white-space: normal; padding-top: 5.2cqw; margin-top: -2.6cqw; & i { font-style: italic; line-height: 1.05; text-wrap: balance; } }
-  .story { position: absolute; left: 36.5%; right: 25.5%; bottom: 7.5%; height: 18%; display: grid; place-items: center; text-align: center; text-wrap: balance; font: 400 clamp(12.5px, 1.65cqw, 17.5px)/1.22 "IM Fell English", Georgia, serif; & b { font: 400 1.35em/1.1 "IM Fell English", Georgia, serif; } & :is(b, i, span) { display: block; } & :is(i, span) { font-size: max(12px, .84em); } & i { font-style: normal; color: #6b4423; } }
+  .story { position: absolute; left: 36.5%; right: 25.5%; bottom: 7.5%; height: 18%; display: grid; place-items: center; text-align: center; text-wrap: balance; font: 400 clamp(12.5px, 1.65cqw, 17.5px)/1.22 "IM Fell English", Georgia, serif; & b { font: 400 1.35em/1.1 "IM Fell English", Georgia, serif; } & :is(b, i, span) { display: block; } & :is(i, span) { font-size: max(12px, .84em); } & i { font-style: normal; color: #6b4423; } & small { font-size: .74em; color: #6b4423; } }
   .back { position: absolute; left: 5%; top: 7.5%; min-height: 40px; padding: 0 .4rem; cursor: pointer; font: italic 400 clamp(15px, 1.9cqw, 20px)/1 "IM Fell English", Georgia, serif; color: #5a3719; &:hover { color: #2b1408; } }
   :focus-visible { outline-color: #f0c56a; outline-offset: 3px; }
   @media (max-width: 639px) {
@@ -150,6 +153,7 @@ const ways = [
 <script>
   const opener = document.querySelector<HTMLButtonElement>('[data-chest]')!, box = document.querySelector<HTMLDialogElement>('#map')!;
   const chest = box.querySelector<HTMLElement>('.chest')!, chart = box.querySelector<HTMLElement>('.chart')!, still = matchMedia('(prefers-reduced-motion: reduce)');
+  const film = box.querySelector<HTMLElement>('[data-film]')!;
   let walk: number[] = [];
   /** Shows the words that belong to one thing or place. */
   function tell(side: HTMLElement, id: string) {
@@ -158,7 +162,7 @@ const ways = [
   }
   const stop = () => { walk.forEach(clearTimeout); walk = []; };
   function show(view: 'chest' | 'map') {
-    stop();
+    stop(); film.replaceChildren();
     box.dataset.view = view;
     if (view === 'chest') { tell(chest, ''); return; }
     chart.dataset.step = '0'; tell(chart, 'none');
@@ -185,14 +189,22 @@ const ways = [
   opener.addEventListener('click', () => { show('chest'); box.showModal(); });
   box.querySelector('.shut')!.addEventListener('click', () => box.close());
   box.querySelector('.back')!.addEventListener('click', () => show('chest'));
-  box.addEventListener('close', stop);
+  box.addEventListener('close', () => { stop(); film.replaceChildren(); });
+  // A video plays here, in place of the chest. YouTube is only asked for it now. With a modifier key the link opens as links do.
+  for (const a of box.querySelectorAll<HTMLAnchorElement>('.tag a[href^="https://youtu.be/"]')) a.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault(); stop();
+    const frame = Object.assign(document.createElement('iframe'), { src: `https://www.youtube-nocookie.com/embed/${new URL(a.href).pathname.slice(1)}?autoplay=1&rel=0&playsinline=1`, title: 'Demo video', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerPolicy: 'strict-origin-when-cross-origin' });
+    film.replaceChildren(frame); box.dataset.view = 'film';
+  });
+  box.querySelector('.film button')!.addEventListener('click', () => { show('chest'); tell(chest, 'spoon'); });
   // A click beside the chest or the map closes it too
   box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
   for (const b of box.querySelectorAll<HTMLElement>('[data-tells]')) {
     const side = b.closest<HTMLElement>('.chest, .chart')!, id = b.dataset.tells!;
     // Looking at something ends the walk, and the rest of the map comes up at once. The words stay, so a link in them can be reached.
     const look = () => { if (walk.length) { stop(); if (side === chart) chart.dataset.step = '3'; } tell(side, id); };
-    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !(side === chart && chart.dataset.step !== '3')) look(); });
+    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !(walk.length && !e.movementX && !e.movementY) && !(side === chart && chart.dataset.step !== '3')) look(); });
     b.addEventListener('focus', () => { if (b.matches(':focus-visible')) look(); });
     b.addEventListener('click', () => { if (id === 'map') show('map'); else look(); });
   }

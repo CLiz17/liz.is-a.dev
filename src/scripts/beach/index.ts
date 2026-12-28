@@ -20,7 +20,7 @@ const ENOUGH = 5200;
 /** Seconds a castle takes to fall down when the spade hits it. */
 const FALL = 0.45;
 /** Seconds a wave takes to run up the beach, and to drain back. */
-const IN = 4.2, OUT = 5.4, CALM = 1.4;
+const IN = 4.2, OUT = 5.4, CALM = 1.4, HURRY = 2.6; // HURRY: seconds the first wave takes to come in
 /** How large the mat is, next to the other toys. */
 const MAT = 1.5;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -28,6 +28,8 @@ const ease = (k: number) => k * k * (3 - 2 * k);
 const settle = (k: number) => (k >= 1 ? 1 : 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2); // overshoots a little
 
 type Spot = { u: number; v: number };
+/** The stops of the turtle's tour. */
+type Stop = 'words' | 'here' | 'chest' | 'stick' | 'ball' | 'castle' | 'bucket' | 'trowel' | 'rake' | 'spade' | 'glasses' | 'umbrella' | 'sea' | 'light' | 'end';
 type Toy = 'bucket' | 'spade' | 'umbrella' | 'rake' | 'mat' | 'trowel' | 'stick';
 const HEAL = 2.6; // how long the sand takes to close over writing, in seconds
 const TOYS: Toy[] = ['mat', 'bucket', 'spade', 'rake', 'trowel', 'stick', 'umbrella'];
@@ -113,19 +115,23 @@ export function startBeach(root: HTMLElement) {
   const chestPlace = () => { const at = CHEST(), p = place(ground, at.u, at.v); return { x: p.x, y: p.y, s: p.s * (isPhone() ? 1.45 : 1.65) }; };
   const onChest = (x: number, y: number) => { const p = chestPlace(); return Math.abs(x - p.x) < 44 * p.s && y < p.y + 12 * p.s && y > p.y - 20 * p.s; };
   let lid = 0, intro: number | null = still.matches ? null : Infinity; // how far the lid is up, and when the words began to appear: not yet
+  // Each time the page opens the turtle is by the words, walks to the chest, and then goes round the beach. The button skips that, or has it show us round again:
+  // the stops it makes, where it has got to, the way it goes there, and how long it stays.
+  let tour: { order: Stop[]; n: number; way: { x: number; y: number }[] | null; until: number } | null = still.matches ? null : { order: ['words', 'chest'], n: 0, way: null, until: 0 }, wordsUp = Infinity;
+  const guide = root.parentElement!.querySelector<HTMLElement>('[data-tour]')!;
   let guest = 45 + Math.random() * 40, came = 0; // when the sea next brings a crab or the big starfish, and which of them came last
-  let pace = CALM, nudged = -9; // how slowly this wave runs, and when a hand last came to the chest, which gives it a shake
-  /** The first wave slowly fills half the beach, and the words come up through it, one line after another. */
+  let hasty = false, pace = CALM, nudged = -9; // whether this is the first wave, how slowly it runs, and when a hand last came to the chest, which gives it a shake
+  /** The first wave runs quickly over half the beach and slowly goes back, and the words come up through it, one line after another. */
   function begin() {
     if (intro !== Infinity) return;
-    pace = 1.9; gentle = true; smooths = false; tideAt = clock; intro = clock + IN * pace * 0.5;
+    pace = 1.9; gentle = hasty = true; smooths = false; tideAt = clock; intro = clock + HURRY * 0.5; wordsUp = intro + 2.4;
     reach = clamp((Math.max(writing.area.bottom / height + 0.05, SHORE + (1 - SHORE) * 0.55) - SHORE) / (1.12 - SHORE), 0.1, 1);
   }
 
   const enough = () => ENOUGH * ground.unit ** 2;
 
   // How far the water has come up the beach: in, hold, and out again
-  const since = () => (clock - tideAt) / pace;
+  const since = () => { const t = clock - tideAt; return !hasty ? t / pace : t < HURRY ? (t / HURRY) * IN : IN + (t - HURRY) / pace; };
   const tideNow = () => {
     if (tideAt < 0) return 0;
     const k = since();
@@ -357,13 +363,13 @@ export function startBeach(root: HTMLElement) {
   function greet() {
     const t = turtle!;
     chirp();
+    if (tour) { if (tour.until) tour.until = clock; return; } // on with the tour
     if (t.asleep) { t.asleep = false; talk('Mm? Oh, hello! I was dreaming of the sea.'); return; }
     if (t.chore) { say('Busy, busy!'); return; }
     const n = greeted++;
-    if (n === 0) { talk('Hi! There is a little bit of Liz in me.'); return; }
+    if (n === 0) { talk('Hi! Carry me anywhere you like.'); return; }
     const ideas = [
       kept.castles.some((k) => !k.worn) ? 'I want to go to the castle.' : 'Build me a castle? I want to live in one.',
-      'One day, Liz wants to live like a turtle on a beach.',
       'No rush. The sea will still be there.',
       'Carry me to the chest. I know what is inside.',
       wears ? 'Do I look cool? Tap the glasses to take them off.' : 'See the sunglasses on the mat? I would look great in them.',
@@ -457,8 +463,117 @@ export function startBeach(root: HTMLElement) {
     const t = turtle!, p = place(ground, kept.bucket.u, kept.bucket.v), at = clearSand(p.x + (p.x > width - 90 * p.s ? -46 : 46) * p.s, Math.max(p.y + 9 * p.s, ground.top));
     Object.assign(t, { at: 'sand', x: at.x, y: at.y, midX: at.x, midY: at.y }); puff(at.x, at.y, 10, 50); talk('Again, again!');
   }
+  const ONWARD = ['First, let’s check out the treasure chest.', 'There are projects inside to see.']; // on the way to the chest
+  let told = 0; // how often it has been put by the words
+  function endTour() { tour = null; guide.textContent = 'Take a tour'; }
+  function startTour() {
+    if (!turtle) return;
+    if (inHand) putBack();
+    Object.assign(turtle, { at: 'sand', chore: null, castle: null, trail: null, asleep: false, toX: 0 });
+    tour = { order: ['here', 'chest'], n: 0, way: null, until: 0 }; guide.textContent = 'Skip tour';
+  }
+  /** The way to a place, round the words if they lie between. */
+  function wayTo(x: number, y: number) {
+    const t = turtle!, a = writing.area, s = ground.unit, side = Math.min(a.right + 46 * s, width - 26), over = a.top - 16 * s, below = a.bottom + 34 * s, to = { x, y };
+    const meets = Array.from({ length: 25 }, (_, i) => ({ x: t.x + ((x - t.x) * i) / 24, y: t.y + ((y - t.y) * i) / 24 })).some((p) => p.x > a.left - 24 * s && p.x < side - 4 && p.y > a.top - 6 * s && p.y < a.bottom + 20 * s);
+    if (!meets) return [to];
+    if (t.y < a.top) return y > a.bottom ? [{ x: side, y: over }, { x: side, y: below }, to] : [{ x: side, y: over }, to];
+    return y < a.top ? [{ x: side, y: below }, { x: side, y: over }, to] : [{ x: side, y: below }, to];
+  }
+  /** Where the turtle stands at a stop of the tour, and what it says there. Null when the thing is gone. */
+  function stopAt(stop: Stop): { x: number; y: number; words: string } | null {
+    const t = turtle!, s = ground.unit, a = writing.area, box = chestPlace(), tap = isPhone() ? 'Tap' : 'Click';
+    const beside = (x: number, y: number, gap: number, words: string) => {
+      const at = clearSand(clamp(x + (x > width * 0.5 ? -gap : gap), 30, width - 30), Math.min(y, aboveFoot()));
+      // Next to the words on a phone there is no room for what it says, so it stands above them on the far side, or below them
+      const tight = a.right + 230 > width;
+      if (tight && at.y > a.top - 14 * s && at.y < (a.top + a.bottom) / 2 + 6 * s) return { x: clamp(x + gap, 30, width - 30), y: ground.top, words };
+      return { x: at.x, y: Math.min(tight && at.y > a.top ? Math.max(at.y, a.bottom) : at.y, aboveFoot()), words };
+    };
+    const by = (toy: Toy, words: string) => { const p = place(ground, kept[toy].u, kept[toy].v); return beside(p.x, p.y + 8 * p.s, 72 * p.s, words); };
+    switch (stop) {
+      case 'words': return { ...(a.right + 90 * s + 220 < width ? { x: a.right + 58 * s, y: (a.top + a.bottom) / 2 + 8 * s } : { x: (a.left + a.right) / 2, y: Math.min(a.bottom + 54 * s, aboveFoot()) }), words: 'Let me give you a tour!' }; // with room for what it says
+      case 'here': return { x: t.x, y: t.y, words: 'Let me give you a tour!' };
+      case 'chest': return { x: box.x + 74 * box.s, y: Math.min(box.y, aboveFoot()), words: `${tap} the treasure chest to view the projects!` };
+      case 'stick': return by('stick', 'Drag the stick to write in the sand.');
+      case 'ball': return beside(ball.x, Math.max(ball.y, ground.top), ballSize() + 52 * s, 'Throw the ball. It floats too!');
+      case 'castle': {
+        const k = kept.castles.find((k) => !k.worn && !falling.has(k) && !sinking.has(k)); if (!k) return null;
+        const p = place(ground, k.u, k.v); return beside(p.x, p.y + 10 * p.s, castleWidth(k, p.s) * 0.5 + 38 * p.s, 'Decorate the castle with shells, or put me in it!');
+      }
+      case 'bucket': return by('bucket', 'Fill the bucket with sand to build a castle.');
+      case 'trowel': return by('trowel', 'Smooth the sand with the trowel.');
+      case 'rake': return by('rake', 'Draw stripes with the rake.');
+      case 'spade': return by('spade', 'Dig with the spade, then pour in water with the bucket.');
+      case 'glasses': { const b = bits.find((b) => b.kind === 'glasses' && !b.on); if (!b) return null; const p = bitPlace(b); return beside(p.x, p.y + 30 * p.s, 60 * p.s, 'Put the sunglasses on me!'); }
+      case 'umbrella': return by('umbrella', 'Move the umbrella wherever you want some shade.');
+      case 'sea': return { x: clamp(a.right + 150 * s, 40, width - 60 * s), y: ground.top + 8 * s, words: `${tap} the sea five times for a big wave.` };
+      case 'light': return { x: t.x, y: t.y, words: 'The button up there changes the time of day.' };
+      case 'end': return { x: t.x, y: t.y, words: 'That was the tour. Have fun!' };
+    }
+  }
+  /** Everything after the chest: always on to what is nearest, and the sea last. */
+  function rounds(): Stop[] {
+    const left: Stop[] = ['stick', 'ball', 'castle', 'bucket', 'trowel', 'rake', 'spade', 'glasses', 'umbrella'], order: Stop[] = [];
+    let { x, y } = stopAt('chest')!;
+    while (left.length) {
+      const far = (stop: Stop) => { const p = stopAt(stop); return p ? Math.hypot(p.x - x, (p.y - y) / TILT) : Infinity; };
+      const next = left.reduce((m, o) => (far(o) < far(m) ? o : m)), p = stopAt(next);
+      left.splice(left.indexOf(next), 1);
+      if (p) { ({ x, y } = p); order.push(next); }
+    }
+    return [...order, 'sea', 'light', 'end'];
+  }
+  function nextStop() {
+    const { order, n } = tour!;
+    tour = { order: order[n] === 'chest' ? [...order, ...rounds()] : order, n: n + 1, way: null, until: 0 };
+  }
+  /** One step of the tour. True while the turtle is busy with it. */
+  function lead(t: NonNullable<typeof turtle>, dt: number) {
+    if (!tour) return false;
+    awake = Math.max(awake, clock - 14);
+    const stop = tour.order[tour.n]!, early = stop === 'words' || stop === 'here';
+    // It waits while the chest is open. Whoever opens it before the turtle is there has found it already.
+    if (map.open) { if (early) nextStop(); else if (stop === 'chest') { nextStop(); speech = null; } else if (tour.until) tour.until = Math.max(tour.until, clock + 0.6); return true; }
+    const to = stopAt(stop);
+    if (!to) { nextStop(); return true; }
+    t.asleep = false; t.trail = null; t.toX = 0; t.turn = 0;
+    // It sets off once the wave has drawn back from it
+    if (stop === 'words' && clock >= wordsUp && (!afloat(t.y) || clock > wordsUp + 4)) { say(to.words); chirp(); nextStop(); return true; }
+    if (tour.until || stop === 'words') {
+      // It turns to face us while it waits
+      const off = Math.atan2(Math.cos(t.a), Math.sin(t.a));
+      if (Math.abs(off) > 0.05) { t.a += clamp(off * 3, -2, 2) * dt; t.stride += dt * 5 * clamp(Math.abs(off) * 2); }
+      if (clock < tour.until || stop === 'words') return true;
+      if (stop === 'end') { endTour(); t.rest = clock + 1; return true; } // and off it goes
+      nextStop(); return true;
+    }
+    tour.way ??= wayTo(to.x, to.y);
+    const next = tour.way[0]!, s = ground.unit, dx = next.x - t.x, dy = next.y - t.y, far = Math.hypot(dx, dy / TILT);
+    if (far < 5 * s) {
+      tour.way.shift();
+      if (tour.way.length) return true;
+      Object.assign(t, { at: 'sand', midX: t.x, midY: t.y }); chirp();
+      say(to.words);
+      if (stop === 'chest') nudged = clock; // the chest gives a little shake
+      tour.until = clock + speechTime(to.words) + (stop === 'chest' ? 2.5 : 0.2); return true;
+    }
+    // On its way to the chest it says where they are going and what is there, and keeps saying so
+    const slow = stop === 'chest';
+    if (slow) {
+      const line = speech ? ONWARD.indexOf(speech.words) : -1;
+      if (line === ONWARD.length - 1) { if (clock - speech!.at > 1) speech!.at = clock - 1; } else if (!speech || clock - speech.at > (line < 0 ? 2.4 : 3.6)) say(ONWARD[line + 1]!);
+    }
+    const want = Math.atan2(dy / TILT, dx), off = Math.atan2(Math.sin(want - t.a), Math.cos(want - t.a)), go = Math.min(far, (slow ? 46 : 105) * s * dt * (0.6 + 0.4 * Math.abs(Math.sin(t.stride))) * (Math.abs(off) > 0.9 ? 0.15 : 1));
+    t.a += clamp(off * 5, -3.2, 3.2) * dt; t.stride += dt * (slow ? 5 : 9);
+    t.x += (dx / far) * go; t.y += (dy / far) * go;
+    if (clock > t.mark && !inWater(t.y) && !afloat(t.y)) { t.mark = clock + 0.4; prints.push({ u: t.x / width, v: upTo(t.y), a: t.a, at: clock }); }
+    return true;
+  }
   /** Put down, it says what it thinks of the place. */
   function release(x: number, y: number) {
+    const shown = tour && !tour.order.includes('end'); // whether it was still on its way to the chest
+    if (tour) endTour();
     const t = turtle!, s = ground.unit, mat = onMat(x, y), it = castleAt(x, y, 20 * s), shadeAt = place(ground, kept.umbrella.u, kept.umbrella.v);
     t.toX = 0; t.turn = 0; t.rest = clock + 2.5; chirp();
     if (y < (SHORE + 0.02) * height) {
@@ -493,9 +608,10 @@ export function startBeach(root: HTMLElement) {
     if (mat) t.rest = clock + 9;
     puff(t.x, t.y, 10, 50);
     // By the chest it opens it and shows what is inside
-    if (opens) { nudged = clock; t.a = Math.PI; say('Come, I will show you what is inside!'); setTimeout(() => { if (!map.open) map.dispatchEvent(new Event('tour')); }, 1300); return; }
+    if (opens) { nudged = clock; t.a = Math.PI; say('Come, I will show you what is inside!'); setTimeout(() => { if (!map.open) map.dispatchEvent(new Event('tour')); }, 1300); if (shown) { tour = { order: ['chest'], n: 0, way: null, until: clock + 3 }; guide.textContent = 'Skip tour'; } return; }
     if (near && !wears) { wear(near); return; }
-    say(greets ? 'Take me near the chest!' : it ? 'This castle needs a new roof first.' : mat ? 'So comfy. Five more minutes.' : Math.abs(t.x - shadeAt.x) < 110 * shadeAt.s && Math.abs(t.y - shadeAt.y) < 40 * shadeAt.s ? 'Ah, a bit of shade.' : dizzy > 6 ? 'Phew. Solid ground.' : 'Soft landing. Thank you!');
+    // By the words it says what Liz dreams of: the first time, and then every sixth
+    say(greets && told++ % 6 === 0 ? 'One day, Liz wants to live like a turtle on a beach.' : it ? 'This castle needs a new roof first.' : mat ? 'So comfy. Five more minutes.' : Math.abs(t.x - shadeAt.x) < 110 * shadeAt.s && Math.abs(t.y - shadeAt.y) < 40 * shadeAt.s ? 'Ah, a bit of shade.' : dizzy > 6 ? 'Phew. Solid ground.' : 'Soft landing. Thank you!');
   }
   /** The nearest shell or starfish that has been put down since it last looked, if there is a clear way to it. */
   function trailFrom(t: NonNullable<typeof turtle>) {
@@ -506,7 +622,10 @@ export function startBeach(root: HTMLElement) {
   }
   /** It ambles from place to place, with a rest at each. */
   function amble(dt: number) {
+    const fresh = !turtle;
+    if (fresh && tour) tour.way = null;
     const start = home(), t = (turtle ??= { x: start.left + (start.right - start.left) * 0.8, y: start.top + (start.bottom - start.top) * 0.6, a: Math.PI, turn: 0, stride: 0, toX: 0, toY: 0, rest: clock + 1.5, mark: 0, at: 'home', midX: 0, midY: 0, until: 0, asleep: false, trail: null, chore: null, castle: null, taps: 0 });
+    if (fresh && tour?.order[0] === 'words') { const { x, y } = stopAt('words')!; Object.assign(t, { at: 'sand', x, y, midX: x, midY: y, a: Math.PI / 2 }); }
     if (hand?.what === 'turtle') { if (hand.moved) t.stride += dt * 11; return; } // it paddles in the air
     if (t.at === 'castle') { const it = t.castle!; if (!kept.castles.includes(it) || falling.has(it) || sinking.has(it) || it.worn) moveOut('Hey! That was my house.'); return; }
     if (t.at === 'bucket') {
@@ -516,6 +635,7 @@ export function startBeach(root: HTMLElement) {
       return;
     }
     if (t.chore) { work(t, t.chore, dt); return; }
+    if (lead(t, dt)) return;
     // At night it nods off, until someone clicks it
     if (t.asleep) { if (night < 0.6) t.asleep = false; else return; }
     if (night > 0.95 && t.at !== 'sea' && !t.toX && !t.trail && !speech && clock - awake > 24) { t.asleep = true; return; }
@@ -596,7 +716,7 @@ export function startBeach(root: HTMLElement) {
     if (it) { const p = place(ground, it.u, it.v), way = b.x < p.x ? -1 : 1; b.x = p.x + way * (castleWidth(it, p.s) * 0.5 + size * 0.6 + 1); b.vx = way * Math.abs(b.vx) * 0.55; if (speed > 420) hurt(it); }
     // The turtle heads it back
     const t = turtle;
-    if (t && t.at !== 'bucket' && t.at !== 'castle' && !t.chore && hand?.what !== 'turtle' && speed > 30 && b.up < 34 && clock - b.met > 1 && Math.hypot(b.x - t.x, (b.y - t.y) / TILT) < size + 26 * ground.unit * farOut(ground, t.y)) { t.asleep = false; nudge(); }
+    if (t && !tour && t.at !== 'bucket' && t.at !== 'castle' && !t.chore && hand?.what !== 'turtle' && speed > 30 && b.up < 34 && clock - b.met > 1 && Math.hypot(b.x - t.x, (b.y - t.y) / TILT) < size + 26 * ground.unit * farOut(ground, t.y)) { t.asleep = false; nudge(); }
   }
   /** The turtle gives the ball a push, away from itself. */
   function nudge() {
@@ -624,7 +744,7 @@ export function startBeach(root: HTMLElement) {
     for (const word of speech.words.split(' ')) { const next = lines.length ? `${lines.at(-1)} ${word}` : word; if (lines.length && c.measureText(next).width <= 196) lines[lines.length - 1] = next; else lines.push(word); }
     const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 24, h = lines.length * 18 + 15, a = writing.area, { x, y } = turtle, s = turtleSize(y), up = (hand?.what === 'turtle' && hand.moved ? FLOAT() * 1.3 : turtle.at === 'bucket' ? 46 * s : turtle.castle ? castleHeight(turtle.castle, place(ground, 0, turtle.castle.v).s) - 20 * s : 0) + 26 * s;
     const at = (left: number, top: number) => ({ left: clamp(left, 10, width - w - 10), top }), clear = (b: { left: number; top: number }) => b.top > 8 && b.top + h < height - 6 && (b.left > a.right + 6 || b.left + w < a.left - 6 || b.top > a.bottom + 4 || b.top + h < a.top - 4);
-    const spots = [at(x - w * 0.35, y - up - h - 9), at(x + 30 * s, y - up - h * 0.3), at(x - 30 * s - w, y - up - h * 0.3), at(x - w * 0.35, y + 16 * s)], b = spots.find(clear);
+    const spots = [at(x - w * 0.35, y - up - h - 9), at(x + 30 * s, y - up - h * 0.3), at(x - 30 * s - w, y - up - h * 0.3), at(x - w * 0.35, y + 16 * s)], own = (b: { left: number; top: number }) => b.left < x + 24 * s && b.left + w > x - 24 * s && b.top < y + 4 && b.top + h > y - up, b = spots.find((b) => clear(b) && !own(b)) ?? spots.find(clear);
     if (!b) return;
     const above = b === spots[0], tail = clamp(x, b.left + 16, b.left + w - 16);
     c.save(); c.globalAlpha = k; c.fillStyle = night > 0.5 ? '#e9edf8' : '#fffdf6'; c.beginPath(); c.roundRect(b.left, b.top, w, h, 12);
@@ -788,7 +908,7 @@ export function startBeach(root: HTMLElement) {
     const warm = () => { c.save(); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 1; c.fillStyle = `rgb(255 116 62 / ${0.17 * dusk})`; c.fillRect(0, 0, width, height); c.restore(); };
     if (dusk > 0.02) warm();
     {
-      writing.draw(c, night, intro === null ? null : intro === Infinity ? -1 : clock - intro);
+      writing.draw(c, night, intro === null ? null : intro === Infinity ? -1 : (clock - intro) * 1.7);
       if (intro !== null && clock - intro > 7) intro = null;
     }
     // What is held is drawn over the words, in the same light: by itself first, and then the rest is put back behind it
@@ -961,7 +1081,7 @@ export function startBeach(root: HTMLElement) {
     if (tideAt < 0) return;
     const line = (SHORE + 0.02 + tide * (1.12 - SHORE)) * height;
     prints = prints.filter((p) => down(p.v) > line);
-    if (gentle) { ink = ink.filter((l) => down(Math.min(l.v, l.toV)) > line); if (since() > IN + 0.3 + OUT) { tideAt = -1; gentle = false; pace = CALM; } return; }
+    if (gentle) { ink = ink.filter((l) => down(Math.min(l.v, l.toV)) > line); if (since() > IN + 0.3 + OUT) { tideAt = -1; gentle = hasty = false; pace = CALM; } return; }
     for (const k of kept.castles) if (!sinking.has(k) && place(ground, k.u, k.v).y < line) sinking.set(k, clock);
     kept.castles = kept.castles.filter((k) => clock - (sinking.get(k) ?? Infinity) < 1.1);
     bits = bits.filter((b) => bitPlace(b).y >= line);
@@ -1396,6 +1516,7 @@ export function startBeach(root: HTMLElement) {
   for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) button.addEventListener(type, refresh);
   for (const type of ['pointerenter', 'focus']) button.addEventListener(type, () => { nudged = clock; });
   map.addEventListener('close', refresh);
+  guide.addEventListener('click', () => { if (tour) { endTour(); speech = null; } else startTour(); refresh(); });
   onPictures(refresh);
   last = performance.now();
   requestAnimationFrame(frame);

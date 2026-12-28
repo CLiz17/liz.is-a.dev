@@ -15,6 +15,7 @@ import '@fontsource/instrument-serif/400-italic.css';
       <p>Welcome to my beach. Explore the treasure chest.</p>
     </div>
     <Treasure />
+    <button type="button" data-tour class="absolute top-3 right-13 z-10 h-11 cursor-pointer px-2 text-[14px] font-semibold text-soft hover:text-ink sm:top-5 sm:right-16">Skip tour</button>
   </div>
 </Base>
 <style>
@@ -45,5 +46,8 @@ import '@fontsource/instrument-serif/400-italic.css';
     .view { --horizon: .2; --shore: .3; }
     [data-writing] { top: 38%; font-size: 13px; }
   }
+  /* The turtle walks the tour, so there is none where nothing moves */
+  @media (scripting: none), (prefers-reduced-motion: reduce) { [data-tour] { display: none; } }
+  :global(body:has(#map[open])) [data-tour] { visibility: hidden; }
   @media (scripting: enabled) { [data-writing] { color: transparent; } }
 </style>
