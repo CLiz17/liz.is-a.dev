@@ -42,7 +42,7 @@ function makeGrain(c: CanvasRenderingContext2D) {
 
 export function createPainter(c: CanvasRenderingContext2D) {
   const grain = makeGrain(c);
-  let night = 0, time = 0;
+  let night = 0, time = 0, wet = 0, damp = 0; // how deep in water what is being drawn stands, and how wet the sand at its foot is, 0 to 1
   let dark: Rgb, mid: Rgb, light: Rgb;
 
   function setLight(n: number, t: number) {
@@ -65,6 +65,7 @@ export function createPainter(c: CanvasRenderingContext2D) {
   /** A soft shadow on the ground, darkest in the middle. */
   function shadow(x: number, y: number, rx: number, ry: number, alpha = 0.3) {
     if (rx <= 0 || ry <= 0) return;
+    alpha *= 1 - 0.7 * wet; // light spreads under water
     c.save(); c.translate(x, y); c.scale(rx * 1.3, ry * 1.45);
     const g = c.createRadialGradient(0, 0, 0.1, 0, 0, 1);
     g.addColorStop(0, shade(alpha * 1.5)); g.addColorStop(0.5, shade(alpha * 0.95)); g.addColorStop(0.8, shade(alpha * 0.28)); g.addColorStop(1, shade(0));
@@ -75,16 +76,17 @@ export function createPainter(c: CanvasRenderingContext2D) {
   function bed(x: number, y: number, w: number, h: number) {
     c.beginPath(); c.moveTo(x - w, y + h * 0.35);
     c.quadraticCurveTo(x - w * 0.72, y - h * 0.75, x - w * 0.34, y - h * 0.4); c.quadraticCurveTo(x, y - h * 0.95, x + w * 0.4, y - h * 0.45); c.quadraticCurveTo(x + w * 0.76, y - h * 0.85, x + w, y + h * 0.35);
-    c.quadraticCurveTo(x, y + h * 1.1, x - w, y + h * 0.35); sand(bands(x - w, x + w, dark, mid, light));
+    c.quadraticCurveTo(x, y + h * 1.1, x - w, y + h * 0.35); sand(bands(x - w, x + w, soak(dark), soak(mid), soak(light)));
   }
+  const soak = (tone: Rgb) => mix(tone, mix([188, 148, 104], [16, 24, 46], night), damp * 0.75);
 
   /** Loose sand round the foot of a castle, thinning out into the beach, so it rises from the ground without an edge. */
   function skirt(x: number, y: number, w: number, h: number, k: number) {
     if (k <= 0) return;
     for (const [dx, dy, rx, ry, a] of [[0, 0, 1, 1, 0.95], [-0.62, -0.1, 0.5, 0.8, 0.8], [0.58, 0.05, 0.55, 0.85, 0.85]] as const) {
       c.save(); c.globalAlpha *= a * k; c.translate(x + dx * w, y + dy * h); c.scale(rx * w, ry * h);
-      const g = c.createRadialGradient(0.1, -0.1, 0.1, 0, 0, 1), tone = mix(mid, light, 0.35);
-      g.addColorStop(0, css(tone)); g.addColorStop(0.5, css(mid, 0.8)); g.addColorStop(1, css(mid, 0));
+      const g = c.createRadialGradient(0.1, -0.1, 0.1, 0, 0, 1), tone = soak(mix(mid, light, 0.35)), around = soak(mid);
+      g.addColorStop(0, css(tone)); g.addColorStop(0.5, css(around, 0.8)); g.addColorStop(1, css(around, 0));
       c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
     }
   }
@@ -222,5 +224,5 @@ export function createPainter(c: CanvasRenderingContext2D) {
     const tones = [dark, mid, light, mix([120, 206, 214], [70, 170, 205], night)].map((t) => css(t));
     for (const g of list) { c.fillStyle = tones[g.tone]!; c.fillRect(g.x, g.y - g.up, g.size, g.size); }
   }
-  return { setLight, castle, worn, bucket, spade, umbrella, shadeOf, mat, rake, trowel, shadow, bed, grains };
+  return { setLight, setWet: (k: number, d = k) => { wet = k; damp = d; }, castle, worn, bucket, spade, umbrella, shadeOf, mat, rake, trowel, shadow, bed, grains };
 }

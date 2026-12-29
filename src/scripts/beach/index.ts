@@ -1,12 +1,13 @@
 import { drawHorizon, gull, palm, TILT } from './horizon';
 import { createBall } from './ball';
 import { BIG, drawBit, drawPrint, drawStick, drawWriting, REACH, TINTS, type BitKind } from './bits';
-import { createScene, type Drop } from './scene';
+import { createScene, waterline, type Drop } from './scene';
 import { createSand, type Sand } from './sand';
 import { drawConstellation, TONIGHT } from './sky';
 import { boatAtSea, drawBoat } from './boats';
 import { bell, boing, chirp, swell } from './sound';
 import { drawChest, drawCrab, drawTurtle, onPictures, specsOn } from './pictures';
+import { createWading } from './wading';
 import { createWriting } from './writing';
 import { createShade, drawPlant, type Plant } from './plants';
 import { castleHeight, castleWidth, createPainter, KINDS, place, TALLEST, farOut, type Castle, type Ground } from './castle';
@@ -68,7 +69,7 @@ interface Print { u: number; v: number; a: number; at: number }
 export function startBeach(root: HTMLElement) {
   const [back, front] = root.querySelectorAll('canvas') as unknown as [HTMLCanvasElement, HTMLCanvasElement];
   const said = root.querySelector('[data-said]')!;
-  const c = front.getContext('2d')!, paintScene = createScene(back), painter = createPainter(c), shade = createShade();
+  const c = front.getContext('2d')!, paintScene = createScene(back), painter = createPainter(c), wading = createWading(c), shade = createShade();
   const aside = document.createElement('canvas').getContext('2d')!; // the beach, put by while what is held is drawn
   // A castle drawn alone and out of view, to find where it is solid
   const model = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -80,7 +81,7 @@ export function startBeach(root: HTMLElement) {
 
   const kept = tidy(), writing = createWriting(root.parentElement!.querySelector<HTMLElement>('[data-writing]')!);
   let width = 0, height = 0, scale = 1, ground: Ground, sand: Sand;
-  let clock = 8, last = 0, night = hour(), tideAt = -1, high = 0, soak = 0, ebb = 0, left = 0, slow = 0, queued = false;
+  let clock = 8, last = 0, night = hour(), tideAt = -1, high = 0, soak = 0, ebb = 0, left = 0, waves = 0, slow = 0, queued = false;
   let full = 0, tip = 0, built = 0; // sand in the bucket (0 to 1), how far it tips over, and castles built so far
   let water = 0, spill: { x: number; y: number; left: number } | null = null, sway = 0; // water in the bucket, water being poured out, and how the umbrella leans
   const touched = new Set<Toy>(); // toys the visitor has moved stay exactly where they were put
@@ -124,7 +125,7 @@ export function startBeach(root: HTMLElement) {
   /** The first wave runs quickly over half the beach and slowly goes back, and the words come up through it, one line after another. */
   function begin() {
     if (intro !== Infinity) return;
-    pace = 1.9; gentle = hasty = true; smooths = false; tideAt = clock; intro = clock + HURRY * 0.5; wordsUp = intro + 2.4;
+    pace = 1.9; gentle = hasty = true; smooths = false; tideAt = clock; waves++; intro = clock + HURRY * 0.5; wordsUp = intro + 2.4;
     reach = clamp((Math.max(writing.area.bottom / height + 0.05, SHORE + (1 - SHORE) * 0.55) - SHORE) / (1.12 - SHORE), 0.1, 1);
   }
 
@@ -342,7 +343,12 @@ export function startBeach(root: HTMLElement) {
   const slower = (y: number, least = 0.4) => Math.max(least, farOut(ground, y));
   const inWater = (y: number) => y < (SHORE + 0.012) * height;
   /** Whether a wave has come up over this part of the sand. */
-  const afloat = (y: number) => tideAt >= 0 && y < (SHORE + 0.02 + tideNow() * (1.12 - SHORE)) * height;
+  const afloat = (x: number, y: number) => tideAt >= 0 && y < edgeAt(x);
+  /** Where the water ends at a point across the screen, as it is drawn, and how deep something there stands in it, 0 to 1. */
+  const edgeAt = (x: number) => waterline(x / height, { time: clock, tide: tideNow(), shore: SHORE, seed: waves }) * height;
+  /** How wet the sand is there: soaked while the water is on it, and slowly drier after a wave. */
+  const dampAt = (x: number, y: number) => (soak > 0 && y < waterline(x / height, { time: clock, tide: high, shore: SHORE, seed: waves }) * height ? clamp(soak * 1.35 - 0.1) : 0);
+  const deepAt = (x: number, y: number) => ease(clamp((edgeAt(x) - y) / (0.055 * height * farOut(ground, y))));
   /** How far down the turtle goes, so it never sits on the links at the foot of the page. */
   const aboveFoot = () => Math.min(ground.bottom, height - 74);
   /** Where the turtle may wander: by the palms, or near where it was put, and never over the words. */
@@ -435,7 +441,7 @@ export function startBeach(root: HTMLElement) {
   /** It pulls the tool along behind it, and the tool does what it always does. */
   function work(t: NonNullable<typeof turtle>, job: Chore, dt: number) {
     const s = ground.unit, { toy } = job;
-    if (hand?.what === toy || inHand === toy || afloat(t.y + 10)) { t.chore = null; t.rest = clock + 2; return; }
+    if (hand?.what === toy || inHand === toy || afloat(t.x, t.y + 10)) { t.chore = null; t.rest = clock + 2; return; }
     const got = clamp((clock - job.since) / 0.5), start = job.way(0);
     if (got < 1) {
       const to = job.way(job.lead); t.x = job.stand.x + (to.x - job.stand.x) * ease(got); t.y = job.stand.y + (to.y - job.stand.y) * ease(got); t.stride += dt * 5;
@@ -539,7 +545,7 @@ export function startBeach(root: HTMLElement) {
     if (!to) { nextStop(); return true; }
     t.asleep = false; t.trail = null; t.toX = 0; t.turn = 0;
     // It sets off once the wave has drawn back from it
-    if (stop === 'words' && clock >= wordsUp && (!afloat(t.y) || clock > wordsUp + 4)) { say(to.words); chirp(); nextStop(); return true; }
+    if (stop === 'words' && clock >= wordsUp && (!afloat(t.x, t.y) || clock > wordsUp + 4)) { say(to.words); chirp(); nextStop(); return true; }
     if (tour.until || stop === 'words') {
       // It turns to face us while it waits
       const off = Math.atan2(Math.cos(t.a), Math.sin(t.a));
@@ -567,7 +573,7 @@ export function startBeach(root: HTMLElement) {
     const want = Math.atan2(dy / TILT, dx), off = Math.atan2(Math.sin(want - t.a), Math.cos(want - t.a)), go = Math.min(far, (slow ? 46 : 105) * s * dt * (0.6 + 0.4 * Math.abs(Math.sin(t.stride))) * (Math.abs(off) > 0.9 ? 0.15 : 1));
     t.a += clamp(off * 5, -3.2, 3.2) * dt; t.stride += dt * (slow ? 5 : 9);
     t.x += (dx / far) * go; t.y += (dy / far) * go;
-    if (clock > t.mark && !inWater(t.y) && !afloat(t.y)) { t.mark = clock + 0.4; prints.push({ u: t.x / width, v: upTo(t.y), a: t.a, at: clock }); }
+    if (clock > t.mark && !inWater(t.y) && !afloat(t.x, t.y)) { t.mark = clock + 0.4; prints.push({ u: t.x / width, v: upTo(t.y), a: t.a, at: clock }); }
     return true;
   }
   /** Put down, it says what it thinks of the place. */
@@ -679,14 +685,14 @@ export function startBeach(root: HTMLElement) {
     // Turning round takes room, but never over the words
     const a = writing.area, side = 34 * ground.unit;
     if (t.x > a.left - side && t.x < a.right + side && t.y > a.top - 12 * ground.unit && t.y < (a.top + a.bottom) / 2) t.y = a.top - 12 * ground.unit;
-    if (clock > t.mark && !swims && !afloat(t.y)) { t.mark = clock + 0.7; prints.push({ u: t.x / width, v: upTo(t.y), a: t.a, at: clock }); }
+    if (clock > t.mark && !swims && !afloat(t.x, t.y)) { t.mark = clock + 0.7; prints.push({ u: t.x / width, v: upTo(t.y), a: t.a, at: clock }); }
   }
 
   const ballSize = () => 20 * place(ground, 0, upTo(ball.y)).s;
   /** The ball rolls, bounces and floats. It keeps off the words, and a hard throw breaks a castle. */
   function rollBall(dt: number) {
     if (hand?.what === 'ball' && hand.moved) return;
-    const b = ball, size = ballSize(), swims = b.y < (SHORE + 0.015) * height || afloat(b.y), speed = Math.hypot(b.vx, b.vy / TILT);
+    const b = ball, size = ballSize(), swims = b.y < (SHORE + 0.015) * height || afloat(b.x, b.y), speed = Math.hypot(b.vx, b.vy / TILT);
     if (still.matches) { b.up = b.vx = b.vy = b.rise = b.flat = 0; }
     // It is light: the air slows its fall, and the soft sand takes some of every bounce
     b.rise -= 900 * dt; b.rise *= Math.exp(-dt * 0.7); b.up += b.rise * dt; b.flat *= Math.exp(-dt * 13);
@@ -773,13 +779,24 @@ export function startBeach(root: HTMLElement) {
     const phone = isPhone(), noon = Math.min(phone ? 0.2 : 0.21, HORIZON * 0.6), under = HORIZON + 0.06;
     const sunY = under + (noon - under) * ease(Math.abs(night * 2 - 1));
     paintScene?.({
-      width, height, scale, time: clock, night, horizon: HORIZON, shore: SHORE, tide, high, soak, ebb, left,
+      width, height, scale, time: clock, night, horizon: HORIZON, shore: SHORE, tide, high, soak, ebb, left, seed: waves,
       sun: [phone ? 0.84 : 0.78, sunY], drops, sand,
     });
     c.clearRect(0, 0, width, height);
     drawConstellation(c, width, HORIZON * height, phone, night, clock);
     drawHorizon(c, width, HORIZON * height, clamp(ground.unit, 0.6, 1.2), night, clock);
-    painter.setLight(night, clock);
+    painter.setLight(night, clock); wading.setLight(night, clock);
+    /** Draws something that stands in the water's way: `half` is half its width at the foot, `deep` how far up it the water comes, and `wide` and `tall` how much room it takes. */
+    const wade = (x: number, y: number, half: number, deep: number, wide: number, tall: number, drawIt: () => void) => {
+      const k = deepAt(x, y), damp = Math.max(k, dampAt(x, y));
+      if (k <= 0.01) { painter.setWet(0, damp); drawIt(); painter.setWet(0); return; }
+      wading.alone(x - wide, y - tall, wide * 2, tall + half + deep + 12, () => { painter.setWet(k, damp); drawIt(); painter.setWet(0); wading.stand(x, y, half, deep, k); });
+    };
+    /** And something that lies flat, which the water runs over. */
+    const lie = (x: number, y: number, half: number, tall: number, drawIt: () => void) => {
+      if (Math.max(edgeAt(x - half), edgeAt(x), edgeAt(x + half)) < y - tall) { drawIt(); return; }
+      wading.alone(x - half, y - tall * 1.6, half * 2, tall * 3, () => { painter.setWet(deepAt(x, y)); drawIt(); painter.setWet(0); wading.cover(x, y, half, tall, edgeAt); });
+    };
     drawFlock();
     // What stands on the sand is behind the words, and what is in the hand or the air is in front
     const things = kept.castles.map((k) => {
@@ -788,10 +805,10 @@ export function startBeach(root: HTMLElement) {
         grow: (stage) => (still.matches ? 1 : settle(clamp((clock - (born.get(k)?.[stage] ?? -9)) / 0.55))),
         sink: ease(clamp(Math.max((clock - (sinking.get(k) ?? Infinity)) / 1.1, (clock - (falling.get(k) ?? Infinity)) / FALL))),
       });
-      return { y, draw: k.worn ? () => painter.worn(x, y, castleHeight(k, s) * 0.55, castleWidth(k, s), whole) : whole };
+      return { y, draw: () => wade(x, y + 12 * s, castleWidth(k, s) * 0.56, 13 * s, castleWidth(k, s) * 0.8 + 60 * s, 190 * s, () => { if (k.worn) painter.worn(x, y, castleHeight(k, s) * 0.55, castleWidth(k, s), whole); else whole(); }) };
     }), held: typeof things = [];
     { const b = sail(); things.push({ y: b.y, draw: () => drawBoat(c, b, night, clock, wind(0.4) * gust.palms, still.matches ? 0 : clamp(1 - (clock - rung) / 1.6)) }); }
-    palms().forEach(({ x, y, s, h, lean }, i) => things.push({ y, draw: () => { painter.shadow(x - h * 0.13, y + 3 * s, h * 0.17, 7 * s, 0.32); palm(c, x, y + 2 * s, h, lean, night, clock, still.matches ? 0 : clamp(1 - (clock - shaken[i]!) / 0.7), wind(i ? 0.2 : 0) * gust.palms); } }));
+    palms().forEach(({ x, y, s, h, lean }, i) => things.push({ y, draw: () => wade(x, y, h * 0.045, 7 * s, h * 0.8, h * 1.7, () => { painter.shadow(x - h * 0.13, y + 3 * s, h * 0.17, 7 * s, 0.32); palm(c, x, y + 2 * s, h, lean, night, clock, still.matches ? 0 : clamp(1 - (clock - shaken[i]!) / 0.7), wind(i ? 0.2 : 0) * gust.palms); }) }));
     for (const [lines, gone] of [[healing?.lines ?? [], healing ? clamp((clock - healing.at) / HEAL) : 0], [ink, 0]] as const) if (lines.length) drawWriting(c, lines.map((l) => ({ x: l.u * width, y: down(l.v), toX: l.toU * width, toY: down(l.toV), wet: l.wet, seed: l.seed })), clamp(ground.unit, 0.75, 1.2), night, gone);
     for (const p of prints) {
       const at = place(ground, p.u, p.v), age = clock - p.at, k = clamp((9 - age) / 5);
@@ -804,7 +821,7 @@ export function startBeach(root: HTMLElement) {
       const { x, y, s } = place(ground, p.u, p.v), long = (p.kind === 'vine' ? 122 : 30) * s * p.size, from = p.kind !== 'vine' ? x - long : p.flip ? x : x - long, to = p.kind !== 'vine' ? x + long : p.flip ? x + long : x;
       if (to > words.left - 4 && from < words.right + 4 && y > words.top - 6 && y - (p.kind === 'vine' ? 24 : 56) * s * p.size < words.bottom + 6) continue; // never over the words
       const grow = () => { if (p.kind !== 'vine') painter.shadow(x - 14 * s, y + 2 * s, 30 * s * p.size, 5 * s, 0.3); drawPlant(c, p, x, y, s, night, clock, wind(0.6) * gust.palms); if (p.kind !== 'vine') painter.bed(x, y + 1 * s, 15 * s * p.size, 5 * s); };
-      if (p.kind === 'vine') grow(); else things.push({ y, draw: grow });
+      if (p.kind === 'vine') grow(); else things.push({ y, draw: () => wade(x, y, 15 * s * p.size, 7 * s * p.size, 70 * s * p.size, 90 * s * p.size, grow) });
     }
     const look = { asleep: !!turtle?.asleep, blink: !still.matches && clock % 4.4 < 0.13, glasses: !!wears };
     if (turtle?.at === 'castle') {
@@ -821,25 +838,31 @@ export function startBeach(root: HTMLElement) {
           c.save(); c.translate(x, y - rise); c.rotate(still.matches ? 0 : clamp(h.vx / 2600, -0.2, 0.2) * (clock - h.since < 0.12 ? 1 : 0)); drawTurtle(c, 0, 0, s * 1.08, a, stride, night, look); c.restore();
         } });
       } else things.push({ y, draw: () => {
-        const swims = inWater(y);
-        if (!swims && !afloat(y)) { painter.shadow(x - 8 * s, y + 4 * s, (long + 7) * s, 9 * s, 0.6); painter.shadow(x - 3 * s, y + 2.5 * s, long * s, 6 * s, 0.5); drawTurtle(c, x, y, s, a, stride, night, look); if (turtle?.asleep) doze(x, y, s); return; }
-        // It swims with its flippers under the water
-        const bob = swims && !still.matches ? Math.sin(clock * 1.9) * 1.1 * s : 0;
-        painter.shadow(x - 8 * s, y + 5 * s, (long + 3) * s, 6.5 * s, 0.26); // on the sand below the clear water
-        c.save(); c.beginPath(); c.rect(x - 40 * s, y - 40 * s, 80 * s, 39 * s); c.clip(); drawTurtle(c, x, y + bob, s, a, stride, night, look); c.restore();
+        const k = deepAt(x, y), bob = still.matches ? 0 : Math.sin(clock * 1.9) * 1.1 * s * k, at = y + bob;
+        painter.setWet(k);
+        painter.shadow(x - 8 * s, y + 4 * s, (long + 7) * s, 9 * s, 0.6); painter.shadow(x - 3 * s, y + 2.5 * s, long * s, 6 * s, 0.5 * (1 - k));
+        painter.setWet(0);
+        if (k < 0.02) { drawTurtle(c, x, y, s, a, stride, night, look); if (turtle?.asleep) doze(x, y, s); return; }
+        // In the water its flippers row below the surface, seen through it, and its back and head stay out
+        const cos = Math.cos(a), sin = Math.sin(a), rx = (15.5 * Math.abs(cos) + 12.5 * Math.abs(sin)) * s, ry = 8.6 * s, headX = x + 23 * cos * s, headY = at + (23 * sin * TILT - 7) * s;
+        c.save(); c.globalAlpha = 1 - 0.42 * k; drawTurtle(c, x, at, s, a, stride, night, { ...look, glasses: false }); c.restore();
+        c.save(); c.beginPath(); c.ellipse(x, at - 6 * s, rx, ry, 0, 0, 7); c.moveTo(headX + 8 * s, headY); c.ellipse(headX, headY, 8 * s, 6.6 * s, 0, 0, 7); c.clip(); drawTurtle(c, x, at, s, a, stride, night, look); c.restore();
+        wading.ring(x, at - 5 * s, rx * 1.02, ry * 1.02, k);
+        if (turtle?.asleep) doze(x, y, s);
       } });
     }
     {
-      const lift = hand?.what === 'ball' && hand.moved, { x, y } = ball, r = ballSize(), up = (lift ? FLOAT() * 1.3 * lifted() : ball.up) * farOut(ground, y), swims = !lift && (y < (SHORE + 0.015) * height || afloat(y));
+      const lift = hand?.what === 'ball' && hand.moved, { x, y } = ball, r = ballSize(), up = (lift ? FLOAT() * 1.3 * lifted() : ball.up) * farOut(ground, y), k = lift ? 0 : deepAt(x, y) * clamp(1 - ball.up / 12);
       (lift ? held : things).push({ y, draw: () => {
-        if (!swims) { painter.shadow(x - r * 0.25 - up * 0.2, y + 0.5, r * (1 - Math.min(0.4, up / 400)), r * 0.28, 0.36 / (1 + up / 90)); globe.draw(c, x, y - up, r, night, ball.flat); return; }
-        // Afloat, its foot is under the water
-        const bob = still.matches ? 0 : Math.sin(clock * 1.7) * 0.07 * r;
-        c.save(); c.beginPath(); c.rect(x - r * 2, y - up - r * 3, r * 4, r * 3 + up); c.clip(); globe.draw(c, x, y - up + r * 0.35 + bob, r, night); c.restore();
+        // It floats up as the water comes, with its foot under the surface
+        const bob = still.matches ? 0 : Math.sin(clock * 1.7) * 0.07 * r * k;
+        const drawIt = () => { painter.setWet(k); painter.shadow(x - r * 0.25 - up * 0.2, y + 0.5, r * (1 - Math.min(0.4, up / 400)), r * 0.28, 0.36 / (1 + up / 90)); painter.setWet(0);
+        globe.draw(c, x, y - up + bob, r, night, ball.flat); if (k > 0.01) wading.stand(x, y - r * 0.1, r * 0.82, r * 0.3, k); };
+        if (k > 0.01) wading.alone(x - r * 2.4, y - r * 3, r * 4.8, r * 4.4, drawIt); else drawIt();
       } });
     }
     if (crab) { const { x, y, stride } = crab, s = place(ground, 0, upTo(y)).s, k = clamp((y - SHORE * height) / (0.03 * height)); things.push({ y, draw: () => { c.save(); c.globalAlpha = k; drawCrab(c, x, y, s, stride, night); c.restore(); } }); }
-    { const p = chestPlace(); things.push({ y: p.y, draw: () => { c.save(); c.translate(p.x, p.y); c.rotate(still.matches ? 0 : Math.sin((clock - nudged) * 34) * 0.045 * Math.exp(-(clock - nudged) * 5)); drawChest(c, 0, 0, p.s, lid, night, still.matches ? 0 : clock); c.restore(); } }); }
+    { const p = chestPlace(); things.push({ y: p.y, draw: () => wade(p.x, p.y, 54 * p.s, 8 * p.s, 95 * p.s, 120 * p.s, () => { c.save(); c.translate(p.x, p.y); c.rotate(still.matches ? 0 : Math.sin((clock - nudged) * 34) * 0.045 * Math.exp(-(clock - nudged) * 5)); drawChest(c, 0, 0, p.s, lid, night, still.matches ? 0 : clock, dampAt(p.x, p.y)); c.restore(); }) }); }
     const ratio = front.width / width;
     const showBit = (b: Bit, rise = 0) => {
       const { x, y, up, s } = bitPlace(b), laidOn = !b.on && !hand?.riders.includes(b) && !onMat(x, y), flat = rise || (!b.on && !laidOn);
@@ -857,14 +880,16 @@ export function startBeach(root: HTMLElement) {
     };
     for (const b of bits) {
       if (hand?.bit === b || (hand?.moved && hand.riders.includes(b))) continue;
-      things.push({ y: bitPlace(b).y + (b.on ? 0.5 : 0), draw: () => showBit(b) });
+      things.push({ y: bitPlace(b).y + (b.on ? 0.5 : 0), draw: () => { if (b.on) { showBit(b); return; } const p = bitPlace(b); lie(p.x, p.y - 3 * p.s, 24 * p.s, 14 * p.s, () => showBit(b)); } });
     }
     for (const toy of TOYS) {
       const { x, y, s } = place(ground, kept[toy].u, kept[toy].v), up = hand?.what === toy || inHand === toy, busy = !!hand?.moved, hover = up && !busy ? 9 * s : 0;
       const size = s * 1.15;
-      if (toy === 'mat' && !up) { painter.mat(x, y, s * MAT, false); continue; }
+      if (toy === 'mat' && !up) { lie(x, y, 100 * s * MAT, 46 * s * MAT, () => painter.mat(x, y, s * MAT, false)); continue; }
       if (toy === 'umbrella' && onSand(y)) painter.shadeOf(x, y, s);
-      (up ? held : things).push({ y, draw: () => {
+      const flat = toy === 'stick' || toy === 'trowel', half = { umbrella: 21, spade: 20, rake: 22, bucket: 20 }[toy as string] ?? 0;
+      const wet = up || busy ? (drawIt: () => void) => drawIt() : flat ? (drawIt: () => void) => lie(x, y, 46 * s, 24 * s, drawIt) : (drawIt: () => void) => wade(x, y + 2 * s, half * size, 8 * size, (toy === 'umbrella' ? 200 : 75) * size, (toy === 'umbrella' ? 340 : 110) * size, drawIt);
+      (up ? held : things).push({ y, draw: () => wet(() => {
         if (toy === 'stick') {
           painter.shadow(x - (up ? 2 : 4) * s, y + (up ? 1 : 5) * s, (up ? 6 : 32) * s, 3 * s, 0.3);
           drawStick(c, x, y - hover + (up && busy ? 1.5 * s : 0), s, night, up);
@@ -889,7 +914,7 @@ export function startBeach(root: HTMLElement) {
           });
         } : undefined);
         }
-      } });
+      }) });
     }
     // Shade from tall palms that stand just out of view on the right. It falls across the mat too.
     { const at = place(ground, phone ? 0.93 : 0.9, phone ? 0.76 : 0.68); shade(c, at.x, at.y, clamp(ground.unit, 0.5, 1.3) * (phone ? 1.15 : 1.5), night, clock, wind(0.5) * gust.palms); }
@@ -1079,12 +1104,11 @@ export function startBeach(root: HTMLElement) {
     sand.wash((SHORE + 0.03 + (gentle && !smooths ? 0 : tide) * (1.12 - SHORE)) * height, 1 - Math.exp(-dt * (tide > 0 && (!gentle || smooths) ? 5 : 0.8)));
     visit();
     if (tideAt < 0) return;
-    const line = (SHORE + 0.02 + tide * (1.12 - SHORE)) * height;
-    prints = prints.filter((p) => down(p.v) > line);
-    if (gentle) { ink = ink.filter((l) => down(Math.min(l.v, l.toV)) > line); if (since() > IN + 0.3 + OUT) { tideAt = -1; gentle = hasty = false; pace = CALM; } return; }
-    for (const k of kept.castles) if (!sinking.has(k) && place(ground, k.u, k.v).y < line) sinking.set(k, clock);
+    prints = prints.filter((p) => down(p.v) > edgeAt(p.u * width));
+    if (gentle) { ink = ink.filter((l) => down(Math.min(l.v, l.toV)) > edgeAt(l.u * width)); if (since() > IN + 0.3 + OUT) { tideAt = -1; gentle = hasty = false; pace = CALM; } return; }
+    for (const k of kept.castles) if (!sinking.has(k) && place(ground, k.u, k.v).y < edgeAt(k.u * width)) sinking.set(k, clock);
     kept.castles = kept.castles.filter((k) => clock - (sinking.get(k) ?? Infinity) < 1.1);
-    bits = bits.filter((b) => bitPlace(b).y >= line);
+    bits = bits.filter((b) => { const p = bitPlace(b); return p.y >= edgeAt(p.x); });
     // The sea goes out and leaves everything where it was at first
     if (since() > IN + 0.3 + OUT) { tideAt = -1; bits = startBits(); scattered = false; }
   }
@@ -1155,7 +1179,7 @@ export function startBeach(root: HTMLElement) {
     if (tideAt >= 0) return;
     if (still.matches) { callTide(); return; }
     const low = Math.max(0, ...ink.map((l) => down(Math.max(l.v, l.toV))));
-    gentle = smooths = true; inkAt = -1; tideAt = clock; swell(IN * pace, (IN + 0.3 + OUT) * pace);
+    gentle = smooths = true; inkAt = -1; tideAt = clock; waves++; swell(IN * pace, (IN + 0.3 + OUT) * pace);
     reach = clamp((low / height + 0.02 - SHORE) / (1.12 - SHORE), 0.72, 1);
     said.textContent = 'A wave runs up the beach and smooths the sand.';
   }
@@ -1163,7 +1187,7 @@ export function startBeach(root: HTMLElement) {
     if (tideAt >= 0) return;
     putBack(); full = water = 0; spill = tipping = filling = null; caught = []; prints = []; ink = []; healing = null; inkAt = -1; gentle = false;
     said.textContent = 'The tide comes in and clears the beach.';
-    if (still.matches) { kept.castles = []; bits = startBits(); scattered = false; sand.wash(height, 1); refresh(); } else tideAt = clock;
+    if (still.matches) { kept.castles = []; bits = startBits(); scattered = false; sand.wash(height, 1); refresh(); } else { tideAt = clock; waves++; }
   }
   const sail = () => boatAtSea(width, HORIZON * height, SHORE * height, clamp(ground.unit, 0.6, 1.2), isPhone(), clock);
   const boatAt = (x: number, y: number) => { const b = sail(), up = b.y - y; return Math.abs(x - b.x) < Math.max(26, 32 * b.s) && up > -10 && up < (b.yacht ? 38 : 66) * b.s; };

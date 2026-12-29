@@ -8,7 +8,7 @@ import turtleSheet from '../../assets/beach/turtle.webp';
 import { TILT } from './horizon';
 
 type Ctx = CanvasRenderingContext2D;
-interface Picture { day: HTMLImageElement; dark: HTMLCanvasElement | null }
+interface Picture { day: HTMLImageElement; dark: HTMLCanvasElement | null; damp?: [HTMLCanvasElement, HTMLCanvasElement] }
 interface Sheet extends Picture { across: number; cell: number }
 const waiting: (() => void)[] = [];
 /** Loads a picture, and makes its colours for the night. */
@@ -21,7 +21,13 @@ function load({ src }: { src: string }, tone = 'rgb(92 108 172)', drift = false)
     c.globalCompositeOperation = 'multiply'; c.fillStyle = tone; c.fillRect(0, 0, canvas.width, canvas.height);
     c.globalCompositeOperation = 'destination-in'; c.drawImage(it.day, 0, 0);
     // Sand blown against a thing is thin, and as dark at night as the beach around it
-    if (drift) { const all = c.getImageData(0, 0, canvas.width, canvas.height), d = all.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3]! < 220) { d[i]! *= 0.45; d[i + 1]! *= 0.45; d[i + 2]! *= 0.5; } c.putImageData(all, 0, 0); }
+    const soaked = (from: CanvasImageSource) => {
+      // The same picture with that sand wet
+      const wet = document.createElement('canvas'), w = wet.getContext('2d')!; wet.width = canvas.width; wet.height = canvas.height; w.drawImage(from, 0, 0);
+      const all = w.getImageData(0, 0, wet.width, wet.height), d = all.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3]! < 220) { d[i]! *= 0.78; d[i + 1]! *= 0.74; d[i + 2]! *= 0.72; d[i + 3]! *= 0.45; }
+      w.putImageData(all, 0, 0); return wet;
+    };
+    if (drift) { const all = c.getImageData(0, 0, canvas.width, canvas.height), d = all.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3]! < 220) { d[i]! *= 0.45; d[i + 1]! *= 0.45; d[i + 2]! *= 0.5; } c.putImageData(all, 0, 0); it.damp = [soaked(it.day), soaked(canvas)]; }
     it.dark = canvas;
     for (const tell of waiting) tell();
   };
@@ -59,11 +65,16 @@ const chest = sheet(chestSheet, 4, true), turtle = sheet(turtleSheet, 16), crab 
 export const onPictures = (tell: () => void) => { waiting.push(tell); };
 
 /** Draws one picture of a sheet, `wide` across, with its middle on the point given. */
-function put(c: Ctx, { day, dark, across, cell }: Sheet, i: number, x: number, y: number, wide: number, night: number) {
+function put(c: Ctx, { day, dark, damp, across, cell }: Sheet, i: number, x: number, y: number, wide: number, night: number, wet = 0) {
   if (!dark) return;
   const from = [(i % across) * cell, Math.floor(i / across) * cell, cell, cell, x - wide / 2, y - wide / 2, wide, wide] as const, much = c.globalAlpha;
-  if (night < 1) c.drawImage(day, ...from);
-  if (night > 0) { c.globalAlpha = much * night; c.drawImage(dark, ...from); c.globalAlpha = much; }
+  const paint = (light: CanvasImageSource, dim: CanvasImageSource, k: number) => {
+    if (night < 1) { c.globalAlpha = k; c.drawImage(light, ...from); }
+    if (night > 0) { c.globalAlpha = k * night; c.drawImage(dim, ...from); }
+    c.globalAlpha = much;
+  };
+  if (!damp || wet < 0.01) { paint(day, dark, much); return; }
+  paint(...damp, much); if (wet < 1) paint(day, dark, much * (1 - wet));
 }
 
 /** A small star of light with four points. */
@@ -74,9 +85,9 @@ function glint(c: Ctx, x: number, y: number, r: number, colour: string) {
 }
 
 const FRAMES = 12, SHINES = [[-28, -38, 0], [-12, -44, 1.7], [4, -37, 3.1], [18, -42, 4.4], [-20, -33, 5.2], [12, -31, 2.3]] as const;
-/** The treasure chest, 88 wide, standing on the point given. `open` runs from 0, shut, to 1, thrown open, when the gold inside shines. */
-export function drawChest(c: Ctx, x: number, y: number, s: number, open: number, night: number, clock: number) {
-  put(c, chest, Math.round(open * (FRAMES - 1)), x, y - 38 * s, 130 * s, night);
+/** The treasure chest, 88 wide, standing on the point given. `wet` is how wet the sand around it is. `open` runs from 0, shut, to 1, thrown open, when the gold inside shines. */
+export function drawChest(c: Ctx, x: number, y: number, s: number, open: number, night: number, clock: number, wet = 0) {
+  put(c, chest, Math.round(open * (FRAMES - 1)), x, y - 38 * s, 130 * s, night, wet);
   if (open < 0.05) return;
   c.save(); c.globalCompositeOperation = 'lighter';
   const pulse = 0.85 + 0.15 * Math.sin(clock * 3), light = c.createRadialGradient(x, y - 36 * s, 2 * s, x, y - 36 * s, 58 * s);
