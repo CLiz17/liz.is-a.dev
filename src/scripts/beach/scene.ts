@@ -276,13 +276,14 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
   float phase = z * 1.75 + time * .078 + noise(vec2(wx * 1.1, 2.)) * .75 + noise(vec2(wx * 3.4, 8. + time * .03)) * .30 + (noise(vec2(wx * 13., z * 2. + time * .2)) - .5) * .07;
   float id = floor(phase), f = fract(phase);
   float force = smoothstep(.30, .72, t) * smoothstep(.22, .58, noise(vec2(wx * 1.5 + id * 7.3, id * 3.1))) * (1. - smoothstep(1., 1.35, far));
-  // A crest breaks in some places and not in others, so it is never one line from side to side
-  force *= mix(.12, 1., smoothstep(.36, .60, noise(vec2(wx * 2.6 + id * 11.3 + time * .03, id * 5.7)) * .7 + noise(vec2(wx * 7.1 - id * 4.1, id * 2.3 + time * .05)) * .3));
+  // A crest is a white line along the whole wave, stronger in some places than in others
+  force *= mix(.62, 1., smoothstep(.36, .60, noise(vec2(wx * 2.6 + id * 11.3 + time * .03, id * 5.7)) * .7 + noise(vec2(wx * 7.1 - id * 4.1, id * 2.3 + time * .05)) * .3));
   float ragged = noise(vec2(wx * 16. + id * 5., f * 9. + time * .4));
   float face = smoothstep(.0, .05, f) * (1. - smoothstep(.10, .13, f)) * force;
   float lipEnd = .115 + (.03 + .13 * ragged) * force;
   float lip = smoothstep(.08, .105, f + (ragged - .5) * .03) * (1. - smoothstep(lipEnd - .02, lipEnd + .05, f + (noise(vec2(wx * 60., f * 40.)) - .5) * .05)) * step(.05, force);
-  lip *= smoothstep(.12, .5, force) * mix(1., .55 + .7 * noise(q / 2.1), smoothstep(.3, .8, t));
+  // Far out a new wave is only a faint, broken shimmer. It whitens slowly along its whole length as it rolls in
+  lip *= smoothstep(.05, .45, force) * smoothstep(.30, .66, t) * mix(.35 + .9 * noise(vec2(wx * 24., id * 7. + time * .2)), .55 + .7 * noise(q / 2.1), smoothstep(.45, .8, t));
   float web = near > 0. ? net(vec2(wx * 9., z * 13. + time * .10), .20) : 0.;
   float trail = web * force * smoothstep(.10, .16, f) * (1. - smoothstep(.22, .72, f)) * smoothstep(.2, .5, t);
   col = mix(col, mix(vec3(.02, .50, .60), vec3(.006, .05, .085), night), face * .62);
@@ -293,16 +294,16 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
   float d = max(line - v, 0.) * size.y, wob = noise(vec2(q.x * .021, time * .16)), fine = noise(vec2(q.x * .085, time * .3 + 5.));
   float thin = ebb * sheet; // running back, the water is only a film, with hardly any foam at its edge
   float turn = turnOf(u), rushing = max(1. - smoothstep(.2, .6, turn), smoothstep(0., .16, tide) * (1. - ebb)); // the most froth is on water that runs up
-  rushing *= mix(.40, 1., smoothstep(0., .16, tide)); // the small waves of a calm sea carry little foam
-  // Bubbles gather along some stretches of the edge, wide and loose, and along others there is only clear water
+  rushing *= mix(.62, 1., smoothstep(0., .16, tide)); // the small waves of a calm sea carry less foam
+  // A white line of bubbles runs all along the edge: wide and loose in some stretches, thin in others
   float gather = noise(vec2(u * 7.3 + seed, time * .09 + 21.)) * .62 + noise(vec2(u * 23. - time * .05, time * .2 + 5.)) * .38, some = smoothstep(.36, .70, gather + .16 * rushing);
-  float thick = (.6 + 11. * some * (.45 + .8 * fine)) * mix(.55, 1.3, rushing);
-  float rim = (1. - smoothstep(thick * .15, thick, d + (noise(q / 4.3) - .5) * thick * .9)) * some * (.42 + .72 * noise(q / 1.7));
+  float thick = (3.2 + 10. * some * (.45 + .8 * fine)) * mix(.65, 1.3, rushing);
+  float rim = (1. - smoothstep(thick * .15, thick, d + (noise(q / 4.3) - .5) * thick * .7)) * mix(.72, 1., some) * (.62 + .5 * noise(q / 1.7));
   float reachBack = mix(16., 46., wob) * mix(.6, 1.3, rushing) * (1. + 2.4 * smoothstep(.05, .4, tide));
   float lace = d < reachBack * 3. ? froth(vec2(q.x, d * 1.3 - time * 1.5), mix(.42, .80, rushing) * mix(.45, 1., max(some, smoothstep(.05, .3, tide) * .7)) * exp(-d / reachBack)) : 0.;
   // An older row of foam that the last run left floating
   float old = 34. + wob * 34. + fine * 7., second = exp(-pow((d - old) / (3. + 5. * fine), 2.)) * smoothstep(.35, .7, noise(vec2(q.x * .03 + 9., time * .1))) * (.35 + .8 * noise(q / 2.3));
-  rim *= 1. - .92 * thin; lace *= 1. - thin; second *= 1. - thin;
+  rim *= 1. - .42 * thin; lace *= 1. - thin; second *= 1. - thin;
   if (thin > 0. && left > 0.) lace += strand(q) * thin * .8 * (1. - smoothstep(50., 170., d));
   float foam = clamp(rim + lace * .95 + second * .6, 0., 1.);
 
@@ -346,8 +347,9 @@ vec3 seaAt(vec2 q, float u, float line, vec4 dug) {
   body = max(body, night * smoothstep(0., 46., d) * mix(.8, .08, film));
   vec2 bent = q + vec2(noise(q / 13. + time * .5) - .5, noise(q / 11. - time * .4) - .5) * min(d * .12, 7.);
   vec3 under = sandAt(bent, u, line, dug) * (1. + (smoothstep(.55, .85, noise(bent / vec2(34., 9.) + vec2(time * .10, -time * .22)) * .6 + noise(bent / vec2(13., 5.) - time * .15) * .4) * .10 - .05) * film * smoothstep(0., 24., d));
-  // Running back, the film thins away to nothing, with no line where it ends
-  return mix(under, col, clamp(body + max(foam, white), 0., 1.) * mix(1., smoothstep(0., 22., d), ebb));
+  // Running back, the film thins away to nothing under its line of bubbles
+  col = mix(col, vec3(.98, .97, .93) * mix(vec3(1.), vec3(1., .90, .83), low * .8), thin * (1. - smoothstep(.35, 1., night)) * smoothstep(.02, .2, foam));
+  return mix(under, col, clamp(body * mix(1., smoothstep(0., 22., d), ebb) + max(foam, white), 0., 1.));
 }
 
 void main() {
